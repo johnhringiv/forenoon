@@ -1207,8 +1207,8 @@ def _lift(
             if xposts.is_x(base_url):
                 xposts.fill_cut_posts(root)  # before the rules drop the links that name each post
         counted = None
-        if rules is not None and rules.strip:
-            counted = _shown_figures(root) if whole_page else None  # before the rules drop any
+        if rules is not None and (rules.strip or rules.wrap):
+            counted = _shown_figures(root) if whole_page else None  # before the rules drop any or box a photo as one
             sites.strip(root, rules)
         _unnest_empty(root)
         notes = _structure(root, base_url, whole_page, tex, counted)

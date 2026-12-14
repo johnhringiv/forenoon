@@ -1,0 +1,16 @@
+# A news story's lead photo and the story's text. The photo is set above the box that holds the
+# title and the text, and its caption beside it, where readability, which keeps the text,
+# leaves both. Only on a page with a lead photo: a broadcast's transcript has none.
+body: //div[contains(concat(' ', normalize-space(@class), ' '), ' post__hero ')][.//img] | //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')][//div[contains(concat(' ', normalize-space(@class), ' '), ' post__hero ')]//img]
+caption: //p[contains(concat(' ', normalize-space(@class), ' '), ' post__hero-caption ')]
+# The caption's arrow and its "Left:", which say where the photo is on the page.
+strip: //*[contains(concat(' ', normalize-space(@class), ' '), ' post__hero-caption ')]/svg
+strip: //*[contains(concat(' ', normalize-space(@class), ' '), ' post__hero-caption ')]/span[normalize-space() = 'Left:' or normalize-space() = 'Above:']
+# The donation box ("A free press is a cornerstone of a healthy democracy.") and the newsletter
+# sign-up form in the middle of a story.
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' inline-invite ')]
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' newsletter-inline ')]
+# "READ MORE: …", "WATCH: …": a line or list item that is only links to other stories or
+# videos under such a label; and a list left empty.
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')]//*[self::p or self::li][starts-with(normalize-space(), 'READ MORE:') or starts-with(normalize-space(), 'WATCH:') or starts-with(normalize-space(), 'LISTEN:') or starts-with(normalize-space(), 'WATCH LIVE:') or starts-with(normalize-space(), 'LIVE RESULTS:') or starts-with(normalize-space(), 'LIVE UPDATES:') or contains(substring(normalize-space(), 1, 30), 'ELECTION COVERAGE:')][.//a][not(.//text()[normalize-space() and normalize-space() != '|'][not(ancestor::a) and not(ancestor::strong)])]
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')]//ul[not(.//li)][not(normalize-space())]

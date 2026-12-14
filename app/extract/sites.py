@@ -9,6 +9,11 @@ can be borrowed: one `directive: value` per line, `#` for a comment. Directives:
   (`//hr/following-sibling::text()[…]`) is dropped alone.
 - `strip_id_or_class: NAME`: drop any element whose id or class contains NAME.
 - `body: XPATH`: the article's box on the page, in place of readability's pick.
+- `wrap_in(TAG): XPATH`: put what it selects in a box of its own: a photo's box in a `figure`,
+  its caption's in a `figcaption`, on a site that marks neither. After the strips.
+- `caption: XPATH`: Forenoon's own: the caption of the picture that opens the body's first box,
+  where the page sets it apart from the picture (beside it, in a column of its own). It becomes
+  that picture's caption.
 - `not_article: REGEX`: Forenoon's own: a page whose path matches holds no article (a video
   page, a podcast episode), and is marked failed.
 """
@@ -55,7 +60,6 @@ FTR_UNUSED = {
     "if_page_contains",
     "insert_detected_image",
     "skip_json_ld",
-    "wrap_in",
     "strip_attr",
     "replace_with_shadow",
     "single_page_link_in_feed",
@@ -64,10 +68,15 @@ FTR_UNUSED = {
 }
 
 
+WRAPS = ("figure", "figcaption")  # what `wrap_in` may put a box in
+
+
 @dataclass(frozen=True)
 class Rules:
     strip: tuple[etree.XPath, ...] = ()
     body: tuple[etree.XPath, ...] = ()
+    caption: tuple[etree.XPath, ...] = ()
+    wrap: tuple[tuple[str, etree.XPath], ...] = ()
     not_article: tuple[re.Pattern[str], ...] = ()
 
 
@@ -81,6 +90,8 @@ def parse(text: str) -> Rules:
     """A site's rules from its file; an unknown directive or a broken XPath is an error."""
     strip: list[etree.XPath] = []
     body: list[etree.XPath] = []
+    caption: list[etree.XPath] = []
+    wrap: list[tuple[str, etree.XPath]] = []
     not_article: list[re.Pattern[str]] = []
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -96,11 +107,18 @@ def parse(text: str) -> Rules:
             strip.append(etree.XPath(_id_or_class(value)))
         elif directive == "body":
             body.append(etree.XPath(value))
+        elif directive.startswith("wrap_in("):
+            tag = directive.removeprefix("wrap_in(").removesuffix(")").strip()
+            if tag not in WRAPS or not directive.endswith(")"):
+                raise ValueError(f"line {number}: wrap_in takes one of {', '.join(WRAPS)}: {directive}")
+            wrap.append((tag, etree.XPath(value)))
+        elif directive == "caption":
+            caption.append(etree.XPath(value))
         elif directive == "not_article":
             not_article.append(re.compile(value))
         elif directive.split("(", 1)[0] not in FTR_UNUSED:
             raise ValueError(f"line {number}: unknown directive: {directive}")
-    return Rules(tuple(strip), tuple(body), tuple(not_article))
+    return Rules(tuple(strip), tuple(body), tuple(caption), tuple(wrap), tuple(not_article))
 
 
 @lru_cache(maxsize=512)
@@ -138,7 +156,8 @@ def not_article(url: str, rules: Rules) -> bool:
 
 
 def strip(root: lxml.html.HtmlElement, rules: Rules) -> None:
-    """Drop what the site's strip rules select (an element with its text, keeping what follows it)."""
+    """Drop what the site's strip rules select (an element with its text, keeping what follows
+    it), then box what its wrap rules select."""
     for xpath in rules.strip:
         for hit in xpath(root):
             if isinstance(hit, lxml.html.HtmlElement):
@@ -149,6 +168,23 @@ def strip(root: lxml.html.HtmlElement, rules: Rules) -> None:
                     parent.tail = None
                 elif hit.is_text:
                     parent.text = None
+    for tag, xpath in rules.wrap:
+        for hit in xpath(root):
+            if not isinstance(hit, lxml.html.HtmlElement) or hit.getparent() is None or hit.tag in ("html", "body"):
+                continue
+            around = {a.tag for a in hit.iterancestors()}
+            # Not a figure in or around a figure (a box selected twice), nor a caption outside one
+            # or beside another.
+            if tag == "figcaption":
+                figure = next(hit.iterancestors("figure"), None)
+                fits = figure is not None and figure.find(".//figcaption") is None
+            else:
+                fits = hit.find(f".//{tag}") is None
+            if fits and hit.tag != tag and tag not in around:
+                box = lxml.html.Element(tag)
+                hit.addprevious(box)
+                box.tail, hit.tail = hit.tail, None
+                box.append(hit)
 
 
 def _drop_apart(el: lxml.html.HtmlElement) -> None:
@@ -168,9 +204,42 @@ def body(page: lxml.html.HtmlElement, rules: Rules) -> lxml.html.HtmlElement | N
         found = set(hits)
         hits = [hit for hit in hits if not any(a in found for a in hit.iterancestors())]
         if hits:
+            # A caption from outside the boxes taken: not one of them, in one or around one.
+            around = found | {a for hit in hits for a in hit.iterancestors()}
+            captions = [
+                hit
+                for rule in rules.caption
+                for hit in rule(page)
+                if isinstance(hit, lxml.html.HtmlElement)
+                and hit not in around
+                and not any(a in found for a in hit.iterancestors())
+            ]
             holder = lxml.html.Element("div")
             for hit in hits:
                 hit.tail = None  # the page's text after the box, not the article's
                 holder.append(hit)
+            if captions:
+                _caption_lead(holder[0], captions[0])
             return holder
     return None
+
+
+def _caption_lead(box: lxml.html.HtmlElement, caption: lxml.html.HtmlElement) -> None:
+    """Make an element the caption of the picture that opens the article's first box: only of a
+    lone picture in a <figure> with no caption of its own and no words before it."""
+    pictures = list(box.iter("img"))
+    figure = next(pictures[0].iterancestors("figure"), None) if len(pictures) == 1 else None
+    if figure is None or (figure is not box and box not in figure.iterancestors()):
+        return
+    if figure.find(".//figcaption") is not None or caption.getparent() is None or caption.tag in ("html", "body"):
+        return
+    holding = set(figure.iterancestors())  # their tails come after the picture
+    for el in box.iter():
+        if el is figure:
+            break
+        if (el.text or "").strip() or (el not in holding and (el.tail or "").strip()):
+            return
+    caption.drop_tree()  # its tail stays where it was on the page
+    caption.tail = None
+    caption.tag = "figcaption"
+    figure.append(caption)

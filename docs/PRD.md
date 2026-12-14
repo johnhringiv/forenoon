@@ -333,16 +333,31 @@ All fetched content is treated as untrusted.
   the page's `<html>` or `<body>`); `body` names the article's box, used in place of
   readability's pick (and of the wider and live-blog tries below) when it holds at least 40
   words, and then put through the same steps as readability's pick (continued articles,
-  figure pictures); and Forenoon's own `not_article` names, by a pattern of the path, the
-  pages that hold no article (a site's video pages and podcast episodes), which are failed
-  without being fetched. A dropped element that parted two words leaves a space between them.
-  The page's figures are counted before anything is dropped, as the browser counts them when
+  figure pictures); `wrap_in(figure)` and `wrap_in(figcaption)` put a photo's box and its
+  caption's, on a site that marks neither, in a figure and a caption of the book's, after the
+  strips; Forenoon's own `caption` names the caption of the picture that opens the body's first
+  box, where the page sets it apart from the picture, and makes it that picture's (a lone
+  picture in a figure with no caption of its own and no words before it; a figure is never
+  boxed in or around a figure, nor a caption outside one or beside another); and Forenoon's own `not_article` names, by
+  a pattern of the path, the pages that hold no article (a site's video pages and podcast
+  episodes), which are failed without being fetched. A dropped element that parted two words
+  leaves a space between them.
+  The page's figures are counted before anything is dropped or boxed, as the browser counts them when
   it takes their pictures. FiveFilters directives Forenoon does not use (`title`, `test_url`,
   `prune` and the like) are read and ignored; a file that does not read leaves its site to the
   general rules (a test reads every shipped one).
   - VTDigger: the feed entry's "Read the story on VTDigger here" line and the "READ MORE"
     box with its story cards; "Latest Opinion posts".
-  - Nautilus: "Enjoying Nautilus? Subscribe to our free newsletter."
+  - Nautilus: "Enjoying Nautilus? Subscribe to our free newsletter.", the magazine's small mark
+    after an article's last sentence, a "Read more: …" line that links to another of its
+    stories, and the box offering the print issue.
+  - PBS News: a story's lead photo, set above the box holding its title and text, with the
+    caption set beside it (less its "Left:" and arrow), and the story's text; only on a page
+    with a lead photo, a broadcast's transcript being left to readability. The donation box
+    ("A free press is a cornerstone of a healthy democracy."), the newsletter sign-up form,
+    and a line or list item that is only links under a label ("READ MORE:", "WATCH:",
+    "LISTEN:", "WATCH LIVE:", "LIVE RESULTS:", "LIVE UPDATES:", "… ELECTION COVERAGE:"), with
+    a list left empty.
   - LWN: the subscription box over a feature, a subscriber link's welcome and trial boxes, and
     the comments notice ("under high scraper load") with its "Note" line.
   - The New York Times: the article's box (`section[name=articleBody]`), as readability drops
@@ -355,7 +370,8 @@ All fetched content is treated as untrusted.
     chart's bars beside the screen-reader table holding the same numbers, Datawrapper charts with their headings (the
     book would show only the heading), and maps and charts whose labels are paragraphs over
     the art, which the browser cannot take a picture of (ai2html outside a `<figure>`, the
-    race maps), as they come out as lists of words. Not articles: podcast episodes (not video pages, some of which carry a reported
+    race maps), as they come out as lists of words; and an election night's "Live Election
+    Results" box of race cards. Not articles: podcast episodes (not video pages, some of which carry a reported
     transcript).
   - BBC: promotion banners (a wide strip of a picture with no caption described as a banner, BBC
     Verify's logo); promotion lines (a newsletter's sign-up, BBC Africa's "Follow us", "What do
@@ -394,9 +410,15 @@ All fetched content is treated as untrusted.
     (`note_tweet`), only when that text begins with what is shown and the post's text box
     ends with it, with its links as links showing the address X shows. A post whose shown
     part ends at a link, with fewer than 8 characters after it, is left cut.
-  - NPR: a picture's "hide caption" toggle, the credit repeated under a caption that already
-    holds it, and the "Get the latest … in the NPR App" line. A section's front page
-    (`/sections/technology/`) is not an article.
+  - NPR: the story's box (`div#storytext`) and the correction under it, as readability drops a
+    photo there (a box of its own, not a figure) and keeps its caption as a paragraph; each
+    photo's box becomes a figure and its caption the figure's. Not on a broadcast's page, where
+    that box holds only a summary and the transcript is in another: readability's. In it: advertisement slots, the "more stories" box, links
+    and cards for other NPR stories, a photo's "Enlarge this image" link and larger copy, a chart of which the
+    page holds only "Loading...", and a newsletter or app line set as a quotation. A picture's
+    "hide caption" toggle, the credit repeated under a caption that already holds it, and the
+    "Get the latest … in the NPR App" line. A section's front page (`/sections/technology/`)
+    is not an article.
   - The New York Post: the newsletter sign-up box and the slideshow's photo count over each
     picture.
   - Gallup: the article's box and its survey methods, as readability drops a chart's picture
