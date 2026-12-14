@@ -1007,7 +1007,8 @@ async fn feeds_are_added_checked_filtered_and_changed() {
 
     // A new feed waits for the pipeline to check its address, and the page reloads meanwhile.
     let text = admin.get(&site, "/sources").await.text;
-    assert!(text.contains("Checking this address") && text.contains(r#"<meta http-equiv="refresh""#));
+    // It reloads by script, which waits while the reader types or opens a panel.
+    assert!(text.contains("Checking this address") && text.contains(r#"<meta name="forenoon-reload""#));
     let feeds = |all: Vec<forenoon_web::sources::Source>| -> Vec<forenoon_web::sources::Source> {
         all.into_iter().filter(|source| source.kind == "rss").collect()
     };
