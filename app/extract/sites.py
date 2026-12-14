@@ -170,11 +170,11 @@ def strip(root: lxml.html.HtmlElement, rules: Rules) -> None:
                     parent.text = None
     for tag, xpath in rules.wrap:
         for hit in xpath(root):
-            if (
-                isinstance(hit, lxml.html.HtmlElement)
-                and hit.getparent() is not None
-                and hit.tag not in ("html", "body")
-            ):
+            if not isinstance(hit, lxml.html.HtmlElement) or hit.getparent() is None or hit.tag in ("html", "body"):
+                continue
+            around = {a.tag for a in hit.iterancestors()}
+            # Not a figure in a figure (a box selected twice), nor a caption outside one.
+            if hit.tag != tag and tag not in around and (tag != "figcaption" or "figure" in around):
                 box = lxml.html.Element(tag)
                 hit.addprevious(box)
                 box.tail, hit.tail = hit.tail, None
@@ -198,7 +198,16 @@ def body(page: lxml.html.HtmlElement, rules: Rules) -> lxml.html.HtmlElement | N
         found = set(hits)
         hits = [hit for hit in hits if not any(a in found for a in hit.iterancestors())]
         if hits:
-            captions = [hit for rule in rules.caption for hit in rule(page) if isinstance(hit, lxml.html.HtmlElement)]
+            # A caption from outside the boxes taken: not one of them, in one or around one.
+            around = found | {a for hit in hits for a in hit.iterancestors()}
+            captions = [
+                hit
+                for rule in rules.caption
+                for hit in rule(page)
+                if isinstance(hit, lxml.html.HtmlElement)
+                and hit not in around
+                and not any(a in found for a in hit.iterancestors())
+            ]
             holder = lxml.html.Element("div")
             for hit in hits:
                 hit.tail = None  # the page's text after the box, not the article's
@@ -211,15 +220,18 @@ def body(page: lxml.html.HtmlElement, rules: Rules) -> lxml.html.HtmlElement | N
 
 def _caption_lead(box: lxml.html.HtmlElement, caption: lxml.html.HtmlElement) -> None:
     """Make an element the caption of the picture that opens the article's first box: only of a
-    lone picture in a <figure> with no caption of its own, and an element from outside that box."""
+    lone picture in a <figure> with no caption of its own and no words before it."""
     pictures = list(box.iter("img"))
     figure = next(pictures[0].iterancestors("figure"), None) if len(pictures) == 1 else None
     if figure is None or (figure is not box and box not in figure.iterancestors()):
         return
-    if figure.find(".//figcaption") is not None or box in caption.iterancestors() or caption is box:
+    if figure.find(".//figcaption") is not None or caption.getparent() is None or caption.tag in ("html", "body"):
         return
-    if caption.getparent() is None or caption.tag in ("html", "body"):
-        return
+    for el in box.iter():
+        if el is figure:
+            break
+        if (el.text or "").strip() or (el.tail or "").strip():
+            return
     caption.drop_tree()  # its tail stays where it was on the page
     caption.tail = None
     caption.tag = "figcaption"

@@ -10,5 +10,7 @@ strip: //*[contains(concat(' ', normalize-space(@class), ' '), ' post__hero-capt
 # sign-up form in the middle of a story.
 strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' inline-invite ')]
 strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' newsletter-inline ')]
-# "READ MORE: …", "WATCH: …": a line that is only a link to another story or video.
-strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')]/p[.//strong[starts-with(normalize-space(), 'READ MORE:') or starts-with(normalize-space(), 'WATCH:') or starts-with(normalize-space(), 'WATCH LIVE:') or starts-with(normalize-space(), 'LIVE RESULTS:') or starts-with(normalize-space(), 'LIVE UPDATES:') or contains(normalize-space(), 'ELECTION COVERAGE:')]][.//a][not(text()[normalize-space()])]
+# "READ MORE: …", "WATCH: …": a line or list item that is only links to other stories or
+# videos under such a label; and a list left empty.
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')]//*[self::p or self::li][starts-with(normalize-space(), 'READ MORE:') or starts-with(normalize-space(), 'WATCH:') or starts-with(normalize-space(), 'WATCH LIVE:') or starts-with(normalize-space(), 'LIVE RESULTS:') or starts-with(normalize-space(), 'LIVE UPDATES:') or contains(substring(normalize-space(), 1, 30), 'ELECTION COVERAGE:')][.//a][not(.//text()[normalize-space() and normalize-space() != '|'][not(ancestor::a) and not(ancestor::strong)])]
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' body-text ')]//ul[not(.//li)][not(normalize-space())]

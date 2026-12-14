@@ -337,7 +337,8 @@ All fetched content is treated as untrusted.
   caption's, on a site that marks neither, in a figure and a caption of the book's, after the
   strips; Forenoon's own `caption` names the caption of the picture that opens the body's first
   box, where the page sets it apart from the picture, and makes it that picture's (a lone
-  picture in a figure with no caption of its own); and Forenoon's own `not_article` names, by
+  picture in a figure with no caption of its own and no words before it; a figure is never
+  boxed in a figure, nor a caption outside one); and Forenoon's own `not_article` names, by
   a pattern of the path, the pages that hold no article (a site's video pages and podcast
   episodes), which are failed without being fetched. A dropped element that parted two words
   leaves a space between them.
@@ -354,7 +355,7 @@ All fetched content is treated as untrusted.
     caption set beside it (less its "Left:" and arrow), and the story's text; only on a page
     with a lead photo, a broadcast's transcript being left to readability. The donation box
     ("A free press is a cornerstone of a healthy democracy."), the newsletter sign-up form,
-    and a "READ MORE: …", "WATCH: …" or "LIVE UPDATES: …" line that is only a link.
+    and a "READ MORE: …", "WATCH: …" or "LIVE UPDATES: …" line or list item that is only links.
   - LWN: the subscription box over a feature, a subscriber link's welcome and trial boxes, and
     the comments notice ("under high scraper load") with its "Note" line.
   - The New York Times: the article's box (`section[name=articleBody]`), as readability drops
@@ -407,10 +408,11 @@ All fetched content is treated as untrusted.
     (`note_tweet`), only when that text begins with what is shown and the post's text box
     ends with it, with its links as links showing the address X shows. A post whose shown
     part ends at a link, with fewer than 8 characters after it, is left cut.
-  - NPR: the story's box (`div#storytext`), as readability drops a photo there (a box of its
-    own, not a figure) and keeps its caption as a paragraph; each photo's box becomes a figure
-    and its caption the figure's. In it: advertisement slots, the "more stories" box, links
-    and cards for other NPR stories, a photo's "Enlarge this image" link, a chart of which the
+  - NPR: the story's box (`div#storytext`) and the correction under it, as readability drops a
+    photo there (a box of its own, not a figure) and keeps its caption as a paragraph; each
+    photo's box becomes a figure and its caption the figure's. Not on a broadcast's page, where
+    that box holds only a summary and the transcript is in another: readability's. In it: advertisement slots, the "more stories" box, links
+    and cards for other NPR stories, a photo's "Enlarge this image" link and larger copy, a chart of which the
     page holds only "Loading...", and a newsletter or app line set as a quotation. A picture's
     "hide caption" toggle, the credit repeated under a caption that already holds it, and the
     "Get the latest … in the NPR App" line. A section's front page (`/sections/technology/`)

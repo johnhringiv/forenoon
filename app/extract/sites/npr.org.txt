@@ -1,12 +1,13 @@
-# The story's box: readability drops a photo there (a box of its own, not a <figure>) and keeps
-# its caption as a paragraph.
-body: //div[@id = 'storytext']
+# The story's box and the correction under it: readability drops a photo there (a box of its
+# own, not a <figure>) and keeps its caption as a paragraph. Not on a broadcast's page, where
+# the box holds only a summary and the transcript is in another: readability's.
+body: //div[@id = 'storytext'][not(//body[contains(concat(' ', normalize-space(@class), ' '), ' has-transcript ')]) and not(//div[contains(concat(' ', normalize-space(@class), ' '), ' transcript ')])] | //article/div[contains(concat(' ', normalize-space(@class), ' '), ' correction ')][//div[@id = 'storytext'][not(//body[contains(concat(' ', normalize-space(@class), ' '), ' has-transcript ')]) and not(//div[contains(concat(' ', normalize-space(@class), ' '), ' transcript ')])]]
 # Inside it: advertisement slots, the "more stories" box, and links to other NPR stories.
 strip: //div[@id = 'storytext']/aside[contains(concat(' ', normalize-space(@class), ' '), ' ad-wrap ') or starts-with(@id, 'mid-story-recommendations')]
 strip: //div[@id = 'storytext']/div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' internallink ')]
-# A card for another NPR feature, and a photo's "Enlarge this image" link.
+# A card for another NPR feature, and a photo's "Enlarge this image" link and larger copy.
 strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' promocard ')]
-strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' enlarge-options ')]
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' enlarge-options ') or contains(concat(' ', normalize-space(@class), ' '), ' enlarge_measure ') or contains(concat(' ', normalize-space(@class), ' '), ' enlarge_html ')]
 # A chart drawn by a script, of which the page holds only "Loading...".
 strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' statichtml ')][.//p[@data-pym-loader]][not(.//img)]
 # A newsletter or app line set as a quotation: its only links are to the newsletter or the app.

@@ -709,14 +709,54 @@ def test_the_caption_rule_makes_a_caption_set_apart_the_lead_pictures_own():
         '<div><div class="hero"><figure><img src="a.jpg"><figcaption class="hero-caption">The caption.</figcaption>'
         '</figure></div><div class="text"><p>Text.</p></div></div>'
     )
-    # Not into a figure with a caption of its own, nor a first box with several pictures or none.
+    # Not into a figure with a caption of its own, nor a first box with several pictures or none,
+    # nor one whose picture comes after words.
     for hero in (
         '<figure><img src="a.jpg"><figcaption>Its own.</figcaption></figure>',
         '<figure><img src="a.jpg"></figure><figure><img src="b.jpg"></figure>',
         "<p>No picture.</p>",
+        '<p>Words first.</p><figure><img src="a.jpg"></figure>',
     ):
         box = sites.body(lxml.html.fromstring(page.replace('<figure><img src="a.jpg"></figure>', hero)), rules)
         assert "The caption." not in box.text_content()
+    # Nor one of the boxes taken, which stays where it is.
+    box = sites.body(lxml.html.fromstring(page), sites.parse("body: //div\ncaption: //div[@class = 'text']"))
+    assert box.find(".//figcaption") is None and "Text." in box[1].text_content()
+
+
+def test_wrap_in_never_nests_a_figure_or_leaves_a_caption_outside_one():
+    rules = sites.parse(
+        "wrap_in(figure): //div[@class = 'photo']\nwrap_in(figure): //div[@class = 'photo']/img\n"
+        "wrap_in(figcaption): //p[@class = 'words']"
+    )
+    root = lxml.html.fromstring('<div><div class="photo"><img src="a.jpg"></div><p class="words">Loose.</p></div>')
+    sites.strip(root, rules)
+    assert lxml.html.tostring(root, encoding="unicode") == (
+        '<div><figure><div class="photo"><img src="a.jpg"></div></figure><p class="words">Loose.</p></div>'
+    )
+
+
+def npr_broadcast(summary_words: int) -> str:
+    return (
+        "<html><head><title>T</title></head><body class='news has-transcript'><main><article class='story'>"
+        f"<div id='storytext' class='storytext'><p>{'Summary ' * summary_words}of the segment.</p></div>"
+        f"<div class='transcript storytext'>{paragraphs(8)}</div></article></main></body></html>"
+    )
+
+
+def test_an_npr_broadcasts_transcript_is_left_to_readability_whatever_its_summarys_length():
+    for words in (10, 60):
+        assert sites.body(lxml.html.fromstring(npr_broadcast(words)), sites.rules_for(NPR)) is None
+        assert "Paragraph 7" in extract(NPR, npr_broadcast(words), "").body.text_content()
+
+
+def test_an_npr_storys_correction_comes_with_it():
+    page = (
+        "<html><head><title>T</title></head><body class='news no-transcript'><main><article class='story'>"
+        f"<div id='storytext' class='storytext'>{paragraphs(6)}</div><div class='correction'><h5>Correction</h5>"
+        "<p>A previous version of this story misstated a name.</p></div></article></main></body></html>"
+    )
+    assert "misstated a name" in extract(NPR, page, "").body.text_content()
 
 
 PBS = "https://www.pbs.org/newshour/health/x"
@@ -733,6 +773,9 @@ def pbs_page(hero: str) -> str:
         + "<div class='newsletter-inline style-yellow'><h2>JUNK Grow your mind</h2><p>JUNK Subscribe.</p></div>"
         + paragraphs(3, 3)
         + "<p><strong>WATCH:</strong> <a href='/newshour/y'>JUNK a video</a></p>"
+        + "<div class='article-text'><p><strong><a href='/newshour/z'>READ MORE: JUNK nested</a></strong></p></div>"
+        + "<ul><li><a href='/newshour/w'><strong>WATCH:</strong> JUNK in a list</a></li></ul>"
+        + "<p><strong>2026 ELECTION COVERAGE:</strong> <a href='/a'>JUNK Results</a> | <a href='/b'>JUNK Map</a></p>"
         + "<div class='inline-invite inline-invite-type__funding'><div class='invite_heading'>JUNK A free press is a "
         "cornerstone of a healthy democracy.</div></div></div></article></div></div></article></main></body></html>"
     )
