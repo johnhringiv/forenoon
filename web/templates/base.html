@@ -51,13 +51,21 @@
     });
   });
   // A page waiting on the pipeline reloads itself, but never under the reader: not while a field
-  // has focus or holds typing, nor once they have opened or closed a panel. It tries again later.
+  // has focus, nor once they have edited one or opened or closed a panel. It tries again later.
+  // A field counts as edited only after the reader has touched one: a password manager fills
+  // fields on every load, which alone must not stop the reload for good.
   addEventListener('DOMContentLoaded', function () {
     var meta = document.querySelector('meta[name="forenoon-reload"]');
     if (!meta) return;
-    var every = 1000 * (+meta.content || 15), some = Array.prototype.some;
+    var every = 1000 * (+meta.content || 15), some = Array.prototype.some, fields = 'input, select, textarea';
     var panels = Array.prototype.slice.call(document.querySelectorAll('details'));
     var opened = panels.map(function (panel) { return panel.open });
+    var touched = false;
+    ['keydown', 'pointerdown', 'paste', 'cut', 'drop'].forEach(function (type) {
+      addEventListener(type, function (event) {
+        if (event.target.closest && event.target.closest(fields + ', label')) touched = true;
+      }, true);
+    });
     function edited(field) {
       if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
       if (field.tagName === 'SELECT') {
@@ -69,9 +77,9 @@
     }
     function busy() {
       var focus = document.activeElement;
-      return !!(focus && focus.matches('input, select, textarea'))
+      return !!(focus && focus.matches(fields))
         || panels.some(function (panel, i) { return panel.open !== opened[i] })
-        || some.call(document.querySelectorAll('input, select, textarea'), edited);
+        || touched && some.call(document.querySelectorAll(fields), edited);
     }
     (function wait() { setTimeout(function () { if (busy()) wait(); else location.reload() }, every) })();
   });

@@ -996,7 +996,9 @@ async fn feeds_are_added_checked_filtered_and_changed() {
     }
     let again = add("Other", "https://third.example/feed", &[]);
     let again: Vec<(&str, &str)> = again.iter().map(|(key, value)| (*key, value.as_str())).collect();
-    assert!(admin.post(&site, "/sources", &again).await.text.contains("already a source named Other"));
+    // A form that comes back with a problem does not reload, though a check is waiting: a reload would send it again.
+    let refused = admin.post(&site, "/sources", &again).await.text;
+    assert!(refused.contains("already a source named Other") && !refused.contains(r#"<meta name="forenoon-reload""#));
     assert_eq!(
         admin
             .post(&site, "/sources", &[("csrf", "wrong"), ("name", "X"), ("address", "https://x.example/f")])

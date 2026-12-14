@@ -433,7 +433,7 @@ struct SourcesPage {
     summary: String,
     error: Option<String>,
     notice: Option<&'static str>,
-    /// An address is still being checked: the page reloads itself until it is done.
+    /// An address is still being checked: the page reloads itself until it is done, unless it shows a problem.
     checking: bool,
 }
 
@@ -687,7 +687,8 @@ async fn render(
             if total == 1 { "" } else { "s" }
         )
     };
-    let checking = attention.iter().chain(&feeds).chain(&available).any(|row| row.state == "wait");
+    // Not on a form that came back with a problem: that page answers a POST, which a reload would send again.
+    let checking = error.is_none() && attention.iter().chain(&feeds).chain(&available).any(|row| row.state == "wait");
     let page = SourcesPage {
         nav: viewer.nav(state, "sources").await?,
         csrf: viewer.csrf().await?,
