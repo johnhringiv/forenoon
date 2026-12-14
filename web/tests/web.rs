@@ -214,7 +214,7 @@ async fn pages_need_a_session_and_sign_in_is_limited() {
     assert_eq!(browser.get(&site, "/healthz").await.text, "ok");
     let page = browser.get(&site, "/login").await;
     assert!(page.status == StatusCode::OK && page.csp.contains("default-src 'none'"));
-    // The only script is the light/dark switch, allowed by its hash alone.
+    // The only script is base.html's (the light/dark switch, the note box, the reload), allowed by its hash alone.
     assert_eq!(page.text.matches("<script").count(), 1);
     assert!(page.csp.contains(&format!("script-src '{}';", script_hash(&page.text))), "{}", page.csp);
     assert!(page.text.contains(r#"<button class="theme" type="button" hidden"#));
@@ -996,7 +996,9 @@ async fn feeds_are_added_checked_filtered_and_changed() {
     }
     let again = add("Other", "https://third.example/feed", &[]);
     let again: Vec<(&str, &str)> = again.iter().map(|(key, value)| (*key, value.as_str())).collect();
-    assert!(admin.post(&site, "/sources", &again).await.text.contains("already a source named Other"));
+    // A form that comes back with a problem does not reload, though a check is waiting: a reload would send it again.
+    let refused = admin.post(&site, "/sources", &again).await.text;
+    assert!(refused.contains("already a source named Other") && !refused.contains(r#"<meta name="forenoon-reload""#));
     assert_eq!(
         admin
             .post(&site, "/sources", &[("csrf", "wrong"), ("name", "X"), ("address", "https://x.example/f")])
@@ -1007,7 +1009,8 @@ async fn feeds_are_added_checked_filtered_and_changed() {
 
     // A new feed waits for the pipeline to check its address, and the page reloads meanwhile.
     let text = admin.get(&site, "/sources").await.text;
-    assert!(text.contains("Checking this address") && text.contains(r#"<meta http-equiv="refresh""#));
+    // It reloads by script, which waits while the reader types or opens a panel.
+    assert!(text.contains("Checking this address") && text.contains(r#"<meta name="forenoon-reload""#));
     let feeds = |all: Vec<forenoon_web::sources::Source>| -> Vec<forenoon_web::sources::Source> {
         all.into_iter().filter(|source| source.kind == "rss").collect()
     };

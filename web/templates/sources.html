@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sources · Forenoon{% endblock %}
-{% block head %}{% if checking %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block head %}{% if checking %}<meta name="forenoon-reload" content="15"><noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}{% endblock %}
 {% block header %}
 <p class="intro">{{ summary }}</p>
 {% endblock %}

@@ -107,8 +107,11 @@ what its own users configure and delivers only to the addresses its readers have
   A source's address is checked within a minute of being added or saved: the scheduler
   reads the feed, or, when a site's own address was given, finds the feed (the page's own
   feed link, then a few common paths) and stores that address instead. The Sources page shows
-  what it found, and reloads itself while a check is waiting. The web program never fetches
-  an address itself; the pipeline does, with the fetcher that refuses private addresses.
+  what it found, and reloads itself while a check is waiting, but not while the reader is in
+  one of its fields, has changed one, or has opened or closed a panel on it: then it tries
+  again later. A form that came back with a problem does not reload at all. The web program
+  never fetches an address itself; the pipeline does, with the fetcher that refuses private
+  addresses.
 
   Articles and health records refer to a source by name, so renaming one starts its health
   record afresh.
