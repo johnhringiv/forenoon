@@ -24,7 +24,16 @@ def test_a_sites_rules_are_read_from_its_file():
 
 @pytest.mark.parametrize(
     "text",
-    ["strip_text: Subscribe", "strip: //div[", "body:", "not_article: (", "strip_id_or_class: it's"],
+    [
+        "strip_text: Subscribe",
+        "strip: //div[",
+        "body:",
+        "not_article: (",
+        "strip_id_or_class: it's",
+        "wrap_in(script): //div",
+        "wrap_in(figure: //div",
+        "caption: //p[",
+    ],
 )
 def test_a_broken_rule_is_an_error(text):
     with pytest.raises((ValueError, etree.XPathError, re.error)):
@@ -134,7 +143,7 @@ def test_every_shipped_rule_selects_nodes():
     page = lxml.html.fromstring("<html><body><section><p>Text <span>x</span></p><hr>tail</section></body></html>")
     for path in sorted(sites.SITES.glob("*.txt")):
         rules = sites.parse(path.read_text(encoding="utf-8"))
-        for xpath in (*rules.strip, *rules.body):
+        for xpath in (*rules.strip, *rules.body, *rules.caption, *(xpath for _, xpath in rules.wrap)):
             assert isinstance(xpath(page), list), (path.name, xpath.path)
 
 
@@ -671,3 +680,181 @@ def test_gallups_survey_methods_alone_are_not_taken_for_the_article():
         + "</p></section></article></main></body></html>"
     )
     assert "Paragraph 7" in extract(GALLUP, page, "").body.text_content()
+
+
+def test_wrap_in_boxes_a_photo_and_its_caption_after_the_strips():
+    rules = sites.parse(
+        "strip: //a[@class = 'enlarge']\nwrap_in(figure): //div[@class = 'photo']\n"
+        "wrap_in(figcaption): //div[@class = 'photo']/div[@class = 'words']"
+    )
+    root = lxml.html.fromstring(
+        '<div><p>Before.</p><div class="photo"><img src="a.jpg"><a class="enlarge">Enlarge</a>'
+        '<div class="words">The caption.</div></div> After.<p>End.</p></div>'
+    )
+    sites.strip(root, rules)
+    assert lxml.html.tostring(root, encoding="unicode") == (
+        '<div><p>Before.</p><figure><div class="photo"><img src="a.jpg"> '
+        '<figcaption><div class="words">The caption.</div></figcaption></div></figure> After.<p>End.</p></div>'
+    )
+
+
+def test_the_caption_rule_makes_a_caption_set_apart_the_lead_pictures_own():
+    rules = sites.parse("body: //div[@class = 'hero'] | //div[@class = 'text']\ncaption: //p[@class = 'hero-caption']")
+    page = (
+        '<html><body><div class="hero"><figure><img src="a.jpg"></figure></div>'
+        '<aside><p class="hero-caption">The caption.</p> beside</aside><div class="text"><p>Text.</p></div></body></html>'
+    )
+    box = sites.body(lxml.html.fromstring(page), rules)
+    assert lxml.html.tostring(box, encoding="unicode") == (
+        '<div><div class="hero"><figure><img src="a.jpg"><figcaption class="hero-caption">The caption.</figcaption>'
+        '</figure></div><div class="text"><p>Text.</p></div></div>'
+    )
+    # Not into a figure with a caption of its own, nor a first box with several pictures or none.
+    for hero in (
+        '<figure><img src="a.jpg"><figcaption>Its own.</figcaption></figure>',
+        '<figure><img src="a.jpg"></figure><figure><img src="b.jpg"></figure>',
+        "<p>No picture.</p>",
+    ):
+        box = sites.body(lxml.html.fromstring(page.replace('<figure><img src="a.jpg"></figure>', hero)), rules)
+        assert "The caption." not in box.text_content()
+
+
+PBS = "https://www.pbs.org/newshour/health/x"
+
+
+def pbs_page(hero: str) -> str:
+    return (
+        "<html><head><title>T</title></head><body><main><article class='post__article'>"
+        f"<div class='post__hero'>{hero}</div><div class='post__col'><aside class='post__aside'>"
+        "<p class='post__hero-caption'><svg><use></use></svg><span>Left:</span> The lead photo's caption. Photo by A/Reuters</p>"
+        "</aside><div class='post__col-right'><h1>Title</h1><article><div class='body-text'>"
+        + paragraphs(3)
+        + "<p><a href='/newshour/x'><strong>READ MORE:</strong> JUNK another story</a></p>"
+        + "<div class='newsletter-inline style-yellow'><h2>JUNK Grow your mind</h2><p>JUNK Subscribe.</p></div>"
+        + paragraphs(3, 3)
+        + "<p><strong>WATCH:</strong> <a href='/newshour/y'>JUNK a video</a></p>"
+        + "<div class='inline-invite inline-invite-type__funding'><div class='invite_heading'>JUNK A free press is a "
+        "cornerstone of a healthy democracy.</div></div></div></article></div></div></article></main></body></html>"
+    )
+
+
+def test_a_pbs_story_opens_with_its_lead_photo_and_caption_and_loses_its_promotions():
+    result = extract(PBS, pbs_page("<figure><img src='https://i.example/lead-photo-of-the-story.jpg'></figure>"), "")
+    text = " ".join(result.body.text_content().split())
+    figure = result.body.find(".//figure")
+    assert figure.find(".//img").get("src") == "https://i.example/lead-photo-of-the-story.jpg"
+    assert " ".join(figure.find("figcaption").text_content().split()) == "The lead photo's caption. Photo by A/Reuters"
+    assert "JUNK" not in text and "Left:" not in text and "Paragraph 0" in text and "Paragraph 5" in text
+
+
+def test_a_pbs_page_without_a_lead_photo_is_left_to_readability_but_still_loses_its_promotions():
+    # A video in the photo's place (a broadcast segment): no body rule, the strips still apply.
+    assert (
+        sites.body(
+            lxml.html.fromstring(pbs_page("<iframe src='https://player.example/v'></iframe>")), sites.rules_for(PBS)
+        )
+        is None
+    )
+    result = extract(PBS, pbs_page("<iframe src='https://player.example/v'></iframe>"), "")
+    text = result.body.text_content()
+    assert "JUNK" not in text and "Paragraph 0" in text and "Paragraph 5" in text
+
+
+def test_a_pbs_paragraph_that_only_opens_with_such_a_label_stays():
+    root = lxml.html.fromstring(
+        "<html><body><div class='body-text'><p><strong>WATCH:</strong> KEEP what the reporter says of "
+        "<a href='/newshour/y'>the video</a> in the story's own words.</p></div></body></html>"
+    )
+    sites.strip(root, sites.rules_for(PBS))
+    assert "KEEP" in root.text_content()
+
+
+def test_an_npr_storys_photos_come_as_figures_with_their_captions():
+    page = (
+        "<html><head><title>T</title></head><body><main><article class='story'><div id='storytext' class='storytext'>"
+        + paragraphs(3)
+        + "<div class='bucketwrap image large'><div class='imagewrap'><picture><img src='https://media.example/photo-one.jpg'>"
+        "</picture><div class='enlarge-options'><a class='enlargelink' href='https://media.example/big.jpg'>JUNK Enlarge "
+        "this image</a></div></div><div class='credit-caption'><div class='caption-wrap'><div class='caption'><p>The photo's "
+        "caption. <b class='credit'>A. Photographer/AP</b><b class='hide-caption'><b>JUNK hide caption</b></b></p></div>"
+        "<button class='toggle-caption'><b>JUNK toggle caption</b></button></div><span class='credit'>JUNK A. Photographer/AP"
+        "</span></div></div>"
+        + "<aside class='ad-wrap secondary' id='ad-secondary'><p>JUNK Sponsor Message</p></aside>"
+        + "<div class='bucketwrap internallink insettwocolumn inset2col'><a href='/x'>JUNK another story</a></div>"
+        + "<div class='bucketwrap statichtml'><p data-pym-loader data-child-src='https://apps.npr.org/g/'> JUNK Loading... </p></div>"
+        + "<blockquote><div><p><a href='https://www.npr.org/newsletter/health'>JUNK Subscribe to NPR's Health newsletter.</a></p></div></blockquote>"
+        + paragraphs(3, 3)
+        + "<blockquote><p>KEEP what she said, with <a href='https://www.npr.org/2026/11/01/a-story'>a link</a>.</p></blockquote>"
+        + "</div></article></main></body></html>"
+    )
+    result = extract(NPR, page, "")
+    text = " ".join(result.body.text_content().split())
+    figure = result.body.find(".//figure")
+    assert figure.find(".//img").get("src") == "https://media.example/photo-one.jpg"
+    assert " ".join(figure.find(".//figcaption").text_content().split()) == "The photo's caption. A. Photographer/AP"
+    assert "JUNK" not in text and "KEEP" in text and "Paragraph 0" in text and "Paragraph 5" in text
+
+
+def test_an_npr_chart_box_with_a_picture_in_it_stays():
+    root = lxml.html.fromstring(
+        "<html><body><div id='storytext'><div class='bucketwrap statichtml'><p data-pym-loader>Loading...</p>"
+        "<img src='https://media.example/chart.png' alt='KEEP'></div></div></body></html>"
+    )
+    sites.strip(root, sites.rules_for(NPR))
+    assert root.find(".//img") is not None
+
+
+NAUTILUS = "https://nautil.us/a-story-1286508/"
+NYT_STORY = "https://www.nytimes.com/2026/11/08/us/politics/x.html"
+
+
+@pytest.mark.parametrize(
+    ("url", "junk"),
+    [
+        (
+            NAUTILUS,
+            '<p>KEEP its last sentence. <img alt="" src="https://lede-admin.nautil.us/nautilus/nautilus-favicon-14.png?fm=png" class="JUNK"></p>',
+        ),
+        (
+            NAUTILUS,
+            '<p><strong>Read more:</strong> “<a href="https://nautil.us/another-1/">JUNK Another Story</a>”</p>',
+        ),
+        (
+            NAUTILUS,
+            (
+                '<div class="wp-block-cover"><div class="wp-block-cover__inner-container"><p>This story is from “The Hot '
+                'Issue,” JUNK.<br>To get it in print, <a href="https://nautil.us/hotissue">join by Nov 30</a>.</p></div></div>'
+            ),
+        ),
+        (
+            NYT_STORY,
+            (
+                '<section data-testid="inline-interactive"><div><section class="multi-embed-component embed-header eln-1">'
+                '<h2>JUNK Live Election Results</h2></section><section class="multi-embed-component eln-1 first-desktop">'
+                '<a href="https://www.nytimes.com/r"><div>JUNK Miss. Senate</div><div>JUNK &gt;95% in</div></a></section></div></section>'
+            ),
+        ),
+        (NYT_STORY, '<section class="multi-embed-component eln-1"><div>JUNK Alaska Senate</div></section>'),
+    ],
+)
+def test_each_nautilus_and_election_night_strip_rule_drops_its_furniture(url, junk):
+    root = lxml.html.fromstring(f"<html><body><main><p>KEEP the article.</p>{junk}</main></body></html>")
+    before = lxml.html.tostring(root, encoding="unicode")
+    sites.strip(root, sites.rules_for(url))
+    after = lxml.html.tostring(root, encoding="unicode")
+    assert after != before and "JUNK" not in after and "KEEP" in after
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        "<p>Read more: KEEP the author says this of the book, at length, without a link to any other story.</p>",
+        "<div class=\"wp-block-cover\"><p>KEEP a cover block of the article's own, with a picture's words over it.</p></div>",
+        '<p>KEEP a sentence with a picture <img src="https://nautil.us/uploads/a-chart.png"> in it.</p>',
+    ],
+)
+def test_what_looks_like_nautilus_furniture_but_is_not_stays(kept):
+    root = lxml.html.fromstring(f"<html><body><main>{kept}</main></body></html>")
+    before = lxml.html.tostring(root, encoding="unicode")
+    sites.strip(root, sites.rules_for(NAUTILUS))
+    assert lxml.html.tostring(root, encoding="unicode") == before

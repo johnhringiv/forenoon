@@ -1,3 +1,19 @@
+# The story's box: readability drops a photo there (a box of its own, not a <figure>) and keeps
+# its caption as a paragraph.
+body: //div[@id = 'storytext']
+# Inside it: advertisement slots, the "more stories" box, and links to other NPR stories.
+strip: //div[@id = 'storytext']/aside[contains(concat(' ', normalize-space(@class), ' '), ' ad-wrap ') or starts-with(@id, 'mid-story-recommendations')]
+strip: //div[@id = 'storytext']/div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' internallink ')]
+# A card for another NPR feature, and a photo's "Enlarge this image" link.
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' promocard ')]
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' enlarge-options ')]
+# A chart drawn by a script, of which the page holds only "Loading...".
+strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' statichtml ')][.//p[@data-pym-loader]][not(.//img)]
+# A newsletter or app line set as a quotation: its only links are to the newsletter or the app.
+strip: //blockquote[.//a[contains(@href, 'npr.org/newsletter') or contains(@href, '//npr.app/')]][not(.//a[not(contains(@href, 'npr.org/newsletter') or contains(@href, '//npr.app/'))])][string-length(normalize-space()) < 250]
+# A photo's box and its caption, which the page marks as neither.
+wrap_in(figure): //div[@id = 'storytext']//div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' image ')]
+wrap_in(figcaption): //div[@id = 'storytext']//div[contains(concat(' ', normalize-space(@class), ' '), ' bucketwrap ')][contains(concat(' ', normalize-space(@class), ' '), ' image ')]//div[contains(concat(' ', normalize-space(@class), ' '), ' credit-caption ')]
 # A picture's caption toggle ("hide caption"), and the credit repeated under the caption when
 # the caption already holds it.
 strip: //b[contains(concat(' ', normalize-space(@class), ' '), ' hide-caption ')]
