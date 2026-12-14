@@ -727,13 +727,27 @@ def test_the_caption_rule_makes_a_caption_set_apart_the_lead_pictures_own():
 def test_wrap_in_never_nests_a_figure_or_leaves_a_caption_outside_one():
     rules = sites.parse(
         "wrap_in(figure): //div[@class = 'photo']\nwrap_in(figure): //div[@class = 'photo']/img\n"
-        "wrap_in(figcaption): //p[@class = 'words']"
+        "wrap_in(figure): //section\nwrap_in(figcaption): //p[@class = 'words']"
     )
-    root = lxml.html.fromstring('<div><div class="photo"><img src="a.jpg"></div><p class="words">Loose.</p></div>')
+    root = lxml.html.fromstring(
+        '<div><div class="photo"><img src="a.jpg"><p class="words">One.</p><p class="words">Two.</p></div>'
+        '<p class="words">Loose.</p><section><figure><img src="b.jpg"></figure></section></div>'
+    )
     sites.strip(root, rules)
     assert lxml.html.tostring(root, encoding="unicode") == (
-        '<div><figure><div class="photo"><img src="a.jpg"></div></figure><p class="words">Loose.</p></div>'
+        '<div><figure><div class="photo"><img src="a.jpg"><figcaption><p class="words">One.</p></figcaption>'
+        '<p class="words">Two.</p></div></figure><p class="words">Loose.</p>'
+        '<section><figure><img src="b.jpg"></figure></section></div>'
     )
+
+
+def test_the_caption_rule_takes_words_after_the_picture_for_no_bar():
+    rules = sites.parse("body: //div[@class = 'hero'] | //div[@class = 'text']\ncaption: //p[@class = 'hero-caption']")
+    page = lxml.html.fromstring(
+        '<html><body><div class="hero"><div><figure><img src="a.jpg"></figure></div>Photo essay</div>'
+        '<p class="hero-caption">The caption.</p><div class="text"><p>Text.</p></div></body></html>'
+    )
+    assert sites.body(page, rules).find(".//figcaption").text == "The caption."
 
 
 def npr_broadcast(summary_words: int) -> str:

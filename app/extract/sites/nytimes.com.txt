@@ -26,8 +26,8 @@ strip: //section[@data-testid = 'inline-interactive'][count(.//p[string-length(n
 strip: //section[starts-with(@id, 'datawrapper_')]
 # An election night's "Live Election Results" box: cards of races, each a few words and a link
 # (with the interactive box around them, which holds nothing else).
-strip: //section[@data-testid = 'inline-interactive'][.//section[contains(concat(' ', @class, ' '), ' multi-embed-component ')]]
-strip: //section[contains(concat(' ', @class, ' '), ' multi-embed-component ')]
+strip: //section[@data-testid = 'inline-interactive'][.//section[contains(concat(' ', @class, ' '), ' multi-embed-component ')][contains(@class, 'eln-')]]
+strip: //section[contains(concat(' ', @class, ' '), ' multi-embed-component ')][contains(@class, 'eln-')]
 # Svelte's hidden announcer, which holds the page's title; and a chart's bars drawn as boxes
 # beside the table for screen readers that holds the same numbers (the table reads better).
 strip: //div[@id = 'svelte-announcer']

@@ -173,8 +173,14 @@ def strip(root: lxml.html.HtmlElement, rules: Rules) -> None:
             if not isinstance(hit, lxml.html.HtmlElement) or hit.getparent() is None or hit.tag in ("html", "body"):
                 continue
             around = {a.tag for a in hit.iterancestors()}
-            # Not a figure in a figure (a box selected twice), nor a caption outside one.
-            if hit.tag != tag and tag not in around and (tag != "figcaption" or "figure" in around):
+            # Not a figure in or around a figure (a box selected twice), nor a caption outside one
+            # or beside another.
+            if tag == "figcaption":
+                figure = next(hit.iterancestors("figure"), None)
+                fits = figure is not None and figure.find(".//figcaption") is None
+            else:
+                fits = hit.find(f".//{tag}") is None
+            if fits and hit.tag != tag and tag not in around:
                 box = lxml.html.Element(tag)
                 hit.addprevious(box)
                 box.tail, hit.tail = hit.tail, None
@@ -227,10 +233,11 @@ def _caption_lead(box: lxml.html.HtmlElement, caption: lxml.html.HtmlElement) ->
         return
     if figure.find(".//figcaption") is not None or caption.getparent() is None or caption.tag in ("html", "body"):
         return
+    holding = set(figure.iterancestors())  # their tails come after the picture
     for el in box.iter():
         if el is figure:
             break
-        if (el.text or "").strip() or (el.tail or "").strip():
+        if (el.text or "").strip() or (el not in holding and (el.tail or "").strip()):
             return
     caption.drop_tree()  # its tail stays where it was on the page
     caption.tail = None

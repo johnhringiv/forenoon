@@ -3,6 +3,6 @@ strip: //p[starts-with(normalize-space(), 'Enjoying Nautilus?')]
 # The magazine's mark after an article's last sentence, a small picture.
 strip: //img[contains(@src, 'nautilus-favicon')]
 # "Read more: …": a line that is a link to another Nautilus story.
-strip: //p[starts-with(normalize-space(), 'Read more:') or starts-with(normalize-space(), 'Read More:')][.//a][string-length(normalize-space()) < 250]
+strip: //p[starts-with(translate(normalize-space(), 'READMO', 'readmo'), 'read more:')][.//a][string-length(normalize-space()) < 250]
 # The box offering the print issue ("This story is from “The Hot Issue,” … To get it in print, join by …").
 strip: //div[contains(concat(' ', normalize-space(@class), ' '), ' wp-block-cover ')][.//p[starts-with(normalize-space(), 'This story is from')]][string-length(normalize-space()) < 300]

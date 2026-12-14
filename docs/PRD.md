@@ -338,11 +338,11 @@ All fetched content is treated as untrusted.
   strips; Forenoon's own `caption` names the caption of the picture that opens the body's first
   box, where the page sets it apart from the picture, and makes it that picture's (a lone
   picture in a figure with no caption of its own and no words before it; a figure is never
-  boxed in a figure, nor a caption outside one); and Forenoon's own `not_article` names, by
+  boxed in or around a figure, nor a caption outside one or beside another); and Forenoon's own `not_article` names, by
   a pattern of the path, the pages that hold no article (a site's video pages and podcast
   episodes), which are failed without being fetched. A dropped element that parted two words
   leaves a space between them.
-  The page's figures are counted before anything is dropped, as the browser counts them when
+  The page's figures are counted before anything is dropped or boxed, as the browser counts them when
   it takes their pictures. FiveFilters directives Forenoon does not use (`title`, `test_url`,
   `prune` and the like) are read and ignored; a file that does not read leaves its site to the
   general rules (a test reads every shipped one).
@@ -355,7 +355,9 @@ All fetched content is treated as untrusted.
     caption set beside it (less its "Left:" and arrow), and the story's text; only on a page
     with a lead photo, a broadcast's transcript being left to readability. The donation box
     ("A free press is a cornerstone of a healthy democracy."), the newsletter sign-up form,
-    and a "READ MORE: …", "WATCH: …" or "LIVE UPDATES: …" line or list item that is only links.
+    and a line or list item that is only links under a label ("READ MORE:", "WATCH:",
+    "LISTEN:", "WATCH LIVE:", "LIVE RESULTS:", "LIVE UPDATES:", "… ELECTION COVERAGE:"), with
+    a list left empty.
   - LWN: the subscription box over a feature, a subscriber link's welcome and trial boxes, and
     the comments notice ("under high scraper load") with its "Note" line.
   - The New York Times: the article's box (`section[name=articleBody]`), as readability drops
