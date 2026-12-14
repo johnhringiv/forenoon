@@ -214,7 +214,7 @@ async fn pages_need_a_session_and_sign_in_is_limited() {
     assert_eq!(browser.get(&site, "/healthz").await.text, "ok");
     let page = browser.get(&site, "/login").await;
     assert!(page.status == StatusCode::OK && page.csp.contains("default-src 'none'"));
-    // The only script is the light/dark switch, allowed by its hash alone.
+    // The only script is base.html's (the light/dark switch, the note box, the reload), allowed by its hash alone.
     assert_eq!(page.text.matches("<script").count(), 1);
     assert!(page.csp.contains(&format!("script-src '{}';", script_hash(&page.text))), "{}", page.csp);
     assert!(page.text.contains(r#"<button class="theme" type="button" hidden"#));

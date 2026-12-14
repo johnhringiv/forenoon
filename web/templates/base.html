@@ -61,7 +61,7 @@
     var panels = Array.prototype.slice.call(document.querySelectorAll('details'));
     var opened = panels.map(function (panel) { return panel.open });
     var touched = false;
-    ['keydown', 'pointerdown', 'paste', 'cut', 'drop'].forEach(function (type) {
+    ['keydown', 'pointerdown', 'click', 'paste', 'cut', 'drop'].forEach(function (type) {
       addEventListener(type, function (event) {
         if (event.target.closest && event.target.closest(fields + ', label')) touched = true;
       }, true);
