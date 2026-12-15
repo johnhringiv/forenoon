@@ -1,0 +1,2 @@
+# A video's page: the video and a paragraph or two about it.
+not_article: ^/videos/

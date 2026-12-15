@@ -458,14 +458,15 @@ def test_a_politico_europe_newsletter_is_left_to_readability():
     assert sites.body(page, sites.rules_for("https://www.politico.eu/newsletter/brussels-playbook/x/")) is None
 
 
-def test_a_politico_europe_podcasts_listen_on_bar_goes():
-    root = lxml.html.fromstring(
-        "<html><body><div class='article__content'><div class='listen-on '><h3>JUNK Listen on"
-        "</h3><ul><li><a href='https://open.spotify.com/x'>Spotify</a></li></ul></div><p>KEEP the notes.</p></div>"
-        "</body></html>"
-    )
-    sites.strip(root, sites.rules_for("https://www.politico.eu/podcast/brussels-playbook-podcast/x/"))
-    assert "JUNK" not in root.text_content() and "KEEP" in root.text_content()
+def test_podcast_video_and_document_pages_are_not_articles():
+    for url, other in (
+        ("https://www.politico.eu/podcast/brussels-playbook-podcast/x/", "https://www.politico.eu/article/x/"),
+        ("https://aeon.co/videos/x", "https://aeon.co/essays/x"),
+        ("https://www.govinfo.gov/app/details/CRPT-119srpt176", "https://www.govinfo.gov/content/pkg/x/html/x.htm"),
+        ("https://apnews.com/projects/elections-2026/x/", "https://apnews.com/projects/a-feature/"),
+    ):
+        assert sites.not_article(url, sites.rules_for(url)), url
+        assert not sites.not_article(other, sites.rules_for(other)), other
 
 
 def test_a_forummagnum_post_is_taken_from_its_box_on_both_sites():
