@@ -67,7 +67,7 @@ from .pictures import (
     _restore_dropped_figures,
     _restore_figure_pictures,
 )
-from .structure import _attach_notes, _lift
+from .structure import _attach_notes, _lift, _slug
 
 MIN_WORDS = 40
 
@@ -131,6 +131,16 @@ def _place(base: str, href: str = "") -> tuple[str, str] | None:
 
 
 SITE_LINK_SHARE = 0.5  # of a list's links to other pages of the site, past which it is the site's
+
+
+HEADING_ID_MIN = 6  # letters of a heading's id that are its words, for the id to be made from them
+
+
+def _titled_by_id(heading: lxml.html.HtmlElement) -> bool:
+    """Whether a heading's id is made from its words, as a writing tool does for a section of
+    the text (Markdown's "#heap-overflow-in-regexp"); a card for another story has none."""
+    name, text = _slug(heading.get("id") or ""), _slug(heading.text_content())
+    return len(name) >= HEADING_ID_MIN and bool(text) and heading.tag != "h1" and (name in text or text in name)
 
 
 class _Document(Document):
@@ -246,8 +256,11 @@ class _Document(Document):
         return allowed
 
     def get_link_density(self, elem):
-        if elem.tag in HEADINGS and _sentence_heading(elem):
-            return 0.0  # a question with its sources linked (Quanta's Q&A), not a link heading
+        if elem.tag in HEADINGS and (_sentence_heading(elem) or _titled_by_id(elem)):
+            # A question with its sources linked (Quanta's Q&A), or a heading the author wrote
+            # with a link in it ("<h2 id='cve-1-heap-overflow'><a>CVE-1</a>: Heap overflow</h2>"):
+            # not a link set as a heading.
+            return 0.0
         kept = getattr(self, "_kept_lists", None)
         # Readability's second try parses the page again: lists kept on the first are not here.
         if not kept or elem.getroottree().getroot() is not self._kept_root:

@@ -3696,3 +3696,63 @@ def test_a_drawn_map_keeps_only_its_widest_copys_labels():
     extract_structure._mark_widgets(root)
     assert [img.get("src") for img in root.iter("img")] == ["https://i.example/l.jpg"]
     assert root.xpath(f"//p[@{extract_module.MARK}]")[0].get(extract_module.MARK) == "drawn"
+
+
+def _headings(page: str) -> list[str]:
+    body = extract("https://blog.example/a", page, "", "page").body
+    return [" ".join(h.text_content().split()) for h in body.iter("h2", "h3", "h4")]
+
+
+def test_headings_named_by_their_own_words_or_as_headings_survive():
+    words = _paragraphs("Article", 4)
+    marked = {
+        "Media and Windows": "<h3 id='media-and-windows'>Media and Windows</h3>",
+        "Social media minimalism": "<h2 id='social-media-minimalism'>Social media minimalism</h2>",
+        "Contact and future updates": "<h2 id='contact-and-future-updates'>Contact and future updates</h2>",
+        "Related work": "<h2 id='related-work'>Related work</h2>",
+        "Which intermediates were compromised?": "<h2 id='intermediates'>Which intermediates were compromised?</h2>",
+        "3.1. Immediate Action": "<h3 id='31-immediate-action-12'><strong>3.1. Immediate Action</strong></h3>",
+        "Three tankers struck": "<h2 class='subheader subheader-elevate'>Three tankers struck</h2>",
+        "What happened": "<h2 class='gb-header'>What happened</h2>",
+        "Advice": "<h2><a name='advice'>Advice</a></h2>",
+        "C": "<h2 id='c'>C <a class='heading-link' href='#c'><span class='sr-only'>Link to heading</span></a></h2>",
+        "Benchmarks": "<h2 id='benchmarks'>Benchmarks <a href='#benchmarks' class='-anchorLink'>Deep link</a></h2>",
+        "1 Derive everything": "<h2 id='derive-everything'><a href='#derive-everything'>1</a> Derive everything</h2>",
+        "Overview": "<h2 id='overview'><a href='#overview'>#</a> Overview</h2>",
+        "2024-05-01 v1.2": "<h3 id='2024-05-01'>2024-05-01 <a href='#2024-05-01'>v1.2</a></h3>",
+        "1.2 Setup of it": "<h2 id='x-setup'><span></span><a href='#x-setup'>1.2</a> Setup of it</h2>",
+        "CVE-1: Heap overflow in Regexp": "<h2 id='cve-1-heap-overflow-in-regexp'>"
+        "<a href='https://example.org/advisories/1'>CVE-1</a>: Heap overflow in Regexp</h2>",
+    }
+    page = "<html><body><article>" + "".join(h + words for h in marked.values()) + "</article></body></html>"
+    assert _headings(page) == list(marked)
+
+
+def test_the_sites_own_headings_still_go_whatever_their_ids():
+    words = _paragraphs("Article", 4)
+    for heading in (
+        "<h3 id='comments-on-this-post'>Comments on this post</h3>",
+        "<h3 id='tweet-this-story-today'>Tweet this story today</h3>",
+        "<h3 id='sponsors'>Sponsors</h3>",
+        "<h3 id='related'>Related</h3>",
+        "<h3 class='sidebar-header'>Popular this week</h3>",
+        "<h3 id='comments'>评论 / Comments</h3>",
+        "<h2 class='post-header'>The title of the post again</h2>",
+        "<h4 class='subheader'>Read next</h4>",
+        "<h3 class='section-header'>Subscribe to the newsletter</h3>",
+        "<h3 id='post-12345'><a href='https://blog.example/other'>Другая статья нашего сайта</a></h3>",
+        "<h3><a href='https://blog.example/another-story'>Another story of ours</a></h3>",
+    ):
+        page = f"<html><body><article>{words}{heading}{words}</article></body></html>"
+        assert _headings(page) == [], heading
+
+
+def test_a_list_under_related_work_stays_with_its_heading():
+    words = _paragraphs("Article", 6)
+    links = "".join(
+        f"<li><a href='https://lib{n}.example/'>Library {n}</a> An encoding of the same idea.</li>" for n in range(5)
+    )
+    section = f"<h3 id='related-work'>Related Work<a href='#related-work'>#</a></h3><p>Here are some related projects and posts:</p><ul>{links}</ul>"
+    page = f"<html><body><article>{words}{section}<h2 id='end'>Closing words</h2>{words}</article></body></html>"
+    out = extract("https://blog.example/a", page, "", "page").body
+    assert "Related Work" in _headings(page) and "Library 4" in out.text_content()
