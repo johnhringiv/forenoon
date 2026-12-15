@@ -502,7 +502,17 @@ def _text_before(heading: lxml.html.HtmlElement, inner: lxml.html.HtmlElement) -
     return "".join(parts)
 
 
-def _heading_by_class_only(heading: lxml.html.HtmlElement) -> bool:
+def _holds_text(box: lxml.html.HtmlElement, known: dict[lxml.html.HtmlElement, bool]) -> bool:
+    """Whether a box holds a paragraph of text of its own; looked at once for all its headings."""
+    if box not in known:
+        known[box] = any(
+            isinstance(child.tag, str) and child.tag == "p" and _words(child.text_content()) >= HEADING_TEXT_WORDS
+            for child in box
+        )
+    return known[box]
+
+
+def _heading_by_class_only(heading: lxml.html.HtmlElement, known: dict[lxml.html.HtmlElement, bool]) -> bool:
     """Whether a heading in running text is furniture to readability only for a class that
     names a heading: "header" is among the words it removes a box for."""
     names = heading.get("class") or ""
@@ -516,11 +526,7 @@ def _heading_by_class_only(heading: lxml.html.HtmlElement) -> bool:
     text = _norm(heading.text_content())
     if TRAILING_FURNITURE.match(text) or FURNITURE_OPENING.match(text) or _furniture_lead(heading):
         return False
-    return any(
-        child.tag == "p" and _words(child.text_content()) >= HEADING_TEXT_WORDS
-        for child in heading.getparent()
-        if isinstance(child.tag, str)
-    )
+    return _holds_text(heading.getparent(), known)
 
 
 TABLE_WRAPPER_DEPTH = 3
@@ -586,7 +592,9 @@ def _free_section_headings(root: lxml.html.HtmlElement, base_url: str) -> None:
                     a.drop_tag()
                 elif unquote(href[1:]) != heading.get("id") or _words(a.text_content()) > PERMALINK_LABEL_WORDS:
                     continue  # to the box the heading opens (a comment's date), or words of the heading
-                elif any(c.isalnum() for c in _text_before(heading, a)):
+                elif any(c.isalnum() for c in _text_before(heading, a)) and (
+                    not any(c.isalnum() for c in a.text_content()) or a.get("class") or a.get("aria-label")
+                ):
                     a.drop_tree()  # the permalink after the words, whatever it says ("Link to heading", "Deep link")
                 elif any(c.isalnum() for c in a.text_content()):
                     a.drop_tag()  # before them: the section's number ("<a href='#setup'>1</a> Setup")
@@ -1131,12 +1139,13 @@ def _structure(
     # section titles. That class goes, unless the class of the box the heading is in names
     # something that is furniture to us too ("newsletter", "subscription-widget"). Other
     # such classes stay: they are a site's header or footer as often as not.
+    with_text: dict[lxml.html.HtmlElement, bool] = {}
     for heading in root.iter(*HEADINGS):
         parent = heading.getparent()
         names = _names(heading) + " " + (_names(parent) if parent is not None else "")
         if FURNITURE_CLASS.search(names) or parent is None:
             continue
-        if _classes(heading) & SECTION_HEADING_CLASSES or _heading_by_class_only(heading):
+        if _classes(heading) & SECTION_HEADING_CLASSES or _heading_by_class_only(heading, with_text):
             heading.attrib.pop("class", None)
     _free_section_headings(root, base_url)
     _join_lone_headings(root)
