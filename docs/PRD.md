@@ -730,10 +730,9 @@ All fetched content is treated as untrusted.
   as a bordered card: linked title, up to two lines of description, and the site's host name.
 - **Verdict.** Each article is `clean`, `degraded` or `failed`, with reasons:
   - failed: fewer than 40 words, nothing extracted, a page a site rule names as no article, a
-    cookie or bot wall in place of the page (its marker in under 150 words), or a video or
-    audio page with only the lines that introduce it (the page's Open Graph type is a video
-    or music and it holds under 250 words, or its schema.org data names a video or a
-    recording and no article and it holds under 150);
+    cookie or bot wall in place of the page, or a video or audio page with only the lines that
+    introduce it (the page's Open Graph type is a video or music); both only of the page's
+    copy and under 150 words;
   - degraded: much shorter than the page (under 60%), under 150 words, a paywall marker, a
     cookie or bot-wall marker, or an ending that looks truncated.
     Degraded articles are still delivered; failed ones are not and are not retried. A page

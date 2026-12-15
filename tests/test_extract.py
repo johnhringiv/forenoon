@@ -3719,16 +3719,21 @@ def test_a_video_page_with_a_few_lines_about_it_is_not_an_article():
     def page(head: str, words: str) -> str:
         return f"<html><head><title>T</title>{head}</head><body><article><p>{words}.</p></article></body></html>"
 
-    og = '<meta property="og:type" content="video.other">'
-    ld = '<script type="application/ld+json">{"@type": "VideoObject", "name": "T"}</script>'
-    both = '<script type="application/ld+json">[{"@type": "NewsArticle"}, {"@type": "VideoObject"}]</script>'
-    for head in (og, ld):
+    for head in ('<meta property="og:type" content="video.other">', "<meta content='music.song' name='og:type'>"):
         result = extract("https://example.org/a", page(head, WORDS), "", "page")
         assert result.status == "failed" and result.reasons == ["a video or audio page (60 words)"], head
-        # With its transcript, or a full write-up, it is something to read.
-        assert extract("https://example.org/a", page(head, " ".join([WORDS] * 5)), "", "page").status == "clean"
-    # A short story with its video (180 words): only a page whose own type is a video goes.
-    assert extract("https://example.org/a", page(og, " ".join([WORDS] * 3)), "", "page").status == "failed"
-    assert extract("https://example.org/a", page(ld, " ".join([WORDS] * 3)), "", "page").status == "clean"
+        # A short story with its video (180 words), or a transcript, is something to read.
+        assert extract("https://example.org/a", page(head, " ".join([WORDS] * 3)), "", "page").status == "clean"
     # An article with a video in it says it is an article.
-    assert extract("https://example.org/a", page(both, WORDS), "", "page").status != "failed"
+    article = '<meta property="og:type" content="article"><meta property="og:video:type" content="video/mp4">'
+    assert extract("https://example.org/a", page(article, WORDS), "", "page").status != "failed"
+    # A feed's own short entry about a video, or about cookie banners, is the author's.
+    entry = f"<p>We use cookies, the banner said. {WORDS}.</p>"
+    video = page('<meta property="og:type" content="video.other">', "Watch")
+    assert extract("https://example.org/a", video, entry, "auto").status != "failed"
+
+
+def test_a_page_of_unclosed_meta_tags_is_read_in_time():
+    start = time.monotonic()
+    assert not extract_article._media_page("<meta " * 200_000)
+    assert time.monotonic() - start < 2
