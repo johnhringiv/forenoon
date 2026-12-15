@@ -489,6 +489,19 @@ PAGE_HEADER_CLASS = re.compile(r"post|entry|page|site|article|title|main|top|blo
 HEADING_TEXT_WORDS = 8  # of a paragraph beside a heading, for the heading to be in running text
 
 
+def _text_before(heading: lxml.html.HtmlElement, inner: lxml.html.HtmlElement) -> str:
+    """The heading's text that comes before an element in it."""
+    parts = [heading.text or ""]
+    for el in heading.iterdescendants():
+        if el is inner:
+            break
+        if isinstance(el.tag, str):
+            parts.append(el.text or "")
+        if not any(inside is inner for inside in el.iterdescendants()):
+            parts.append(el.tail or "")  # of what closed before it, not of a box around it
+    return "".join(parts)
+
+
 def _heading_by_class_only(heading: lxml.html.HtmlElement) -> bool:
     """Whether a heading in running text is furniture to readability only for a class that
     names a heading: "header" is among the words it removes a box for."""
@@ -498,6 +511,10 @@ def _heading_by_class_only(heading: lxml.html.HtmlElement) -> bool:
     if heading.tag == "h1" or not unlikely.search(names) or unlikely.search(rest) or negative.search(rest):
         return False
     if any(PAGE_HEADER_CLASS.search(name) for name in names.split() if HEADING_CLASS.fullmatch(name)):
+        return False
+    # Nor a site's label over its own box ("Read next", "Subscribe to the newsletter").
+    text = _norm(heading.text_content())
+    if TRAILING_FURNITURE.match(text) or FURNITURE_OPENING.match(text) or _furniture_lead(heading):
         return False
     return any(
         child.tag == "p" and _words(child.text_content()) >= HEADING_TEXT_WORDS
@@ -569,7 +586,7 @@ def _free_section_headings(root: lxml.html.HtmlElement, base_url: str) -> None:
                     a.drop_tag()
                 elif unquote(href[1:]) != heading.get("id") or _words(a.text_content()) > PERMALINK_LABEL_WORDS:
                     continue  # to the box the heading opens (a comment's date), or words of the heading
-                elif (heading.text or "").strip() or a.getprevious() is not None:
+                elif any(c.isalnum() for c in _text_before(heading, a)):
                     a.drop_tree()  # the permalink after the words, whatever it says ("Link to heading", "Deep link")
                 elif any(c.isalnum() for c in a.text_content()):
                     a.drop_tag()  # before them: the section's number ("<a href='#setup'>1</a> Setup")

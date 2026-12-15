@@ -3719,6 +3719,7 @@ def test_headings_named_by_their_own_words_or_as_headings_survive():
         "Benchmarks": "<h2 id='benchmarks'>Benchmarks <a href='#benchmarks' class='-anchorLink'>Deep link</a></h2>",
         "1 Derive everything": "<h2 id='derive-everything'><a href='#derive-everything'>1</a> Derive everything</h2>",
         "Overview": "<h2 id='overview'><a href='#overview'>#</a> Overview</h2>",
+        "1.2 Setup of it": "<h2 id='x-setup'><span></span><a href='#x-setup'>1.2</a> Setup of it</h2>",
         "CVE-1: Heap overflow in Regexp": "<h2 id='cve-1-heap-overflow-in-regexp'>"
         "<a href='https://example.org/advisories/1'>CVE-1</a>: Heap overflow in Regexp</h2>",
     }
@@ -3736,6 +3737,9 @@ def test_the_sites_own_headings_still_go_whatever_their_ids():
         "<h3 class='sidebar-header'>Popular this week</h3>",
         "<h3 id='comments'>评论 / Comments</h3>",
         "<h2 class='post-header'>The title of the post again</h2>",
+        "<h4 class='subheader'>Read next</h4>",
+        "<h3 class='section-header'>Subscribe to the newsletter</h3>",
+        "<h3 id='post-12345'><a href='https://blog.example/other'>Другая статья нашего сайта</a></h3>",
         "<h3><a href='https://blog.example/another-story'>Another story of ours</a></h3>",
     ):
         page = f"<html><body><article>{words}{heading}{words}</article></body></html>"

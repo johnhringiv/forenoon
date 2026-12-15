@@ -140,7 +140,7 @@ def _titled_by_id(heading: lxml.html.HtmlElement) -> bool:
     """Whether a heading's id is made from its words, as a writing tool does for a section of
     the text (Markdown's "#heap-overflow-in-regexp"); a card for another story has none."""
     name, text = _slug(heading.get("id") or ""), _slug(heading.text_content())
-    return len(name) >= HEADING_ID_MIN and heading.tag != "h1" and (name in text or text in name)
+    return len(name) >= HEADING_ID_MIN and bool(text) and heading.tag != "h1" and (name in text or text in name)
 
 
 class _Document(Document):
