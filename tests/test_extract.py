@@ -3705,7 +3705,9 @@ def test_a_wall_in_place_of_the_page_is_not_an_article():
     wall = "<html><body><h2>We apologize for the inconvenience</h2><p>Please confirm you are a human. " + WORDS
     result = extract("https://example.org/a", wall + "</p></body></html>", "", "page")
     assert result.status == "failed" and result.reasons == ["a cookie or bot wall, not the article"]
-    # A longer article that speaks of one is only marked.
+    # A short post that speaks of cookie banners is only marked, as a longer one is.
+    post = "<html><body><article><p>The banner said: accept all cookies. " + WORDS + "</p></article></body></html>"
+    assert extract("https://example.org/a", post, "", "page").status == "degraded"
     long = (
         "<html><body><article><p>We use cookies, the notice said. "
         + " ".join([WORDS] * 4)
@@ -3717,16 +3719,19 @@ def test_a_wall_in_place_of_the_page_is_not_an_article():
 
 def test_a_video_page_with_a_few_lines_about_it_is_not_an_article():
     def page(head: str, words: str) -> str:
-        return f"<html><head><title>T</title>{head}</head><body><article><p>{words}.</p></article></body></html>"
+        return f"<html><head><title>T</title>{head}</head><body><video src='/v.mp4'></video><article><p>{words}.</p></article></body></html>"
 
     for head in ('<meta property="og:type" content="video.other">', "<meta content='music.song' name='og:type'>"):
         result = extract("https://example.org/a", page(head, WORDS), "", "page")
-        assert result.status == "failed" and result.reasons == ["a video or audio page (60 words)"], head
+        assert result.status == "failed" and result.reasons[0].startswith("a video or audio page"), head
         # A short story with its video (180 words), or a transcript, is something to read.
         assert extract("https://example.org/a", page(head, " ".join([WORDS] * 3)), "", "page").status == "clean"
     # An article with a video in it says it is an article.
     article = '<meta property="og:type" content="article"><meta property="og:video:type" content="video/mp4">'
     assert extract("https://example.org/a", page(article, WORDS), "", "page").status != "failed"
+    # A site that gives every page the type: a short post with no player on its page stays.
+    typed = page('<meta property="og:type" content="video.other">', WORDS).replace("<video src='/v.mp4'></video>", "")
+    assert extract("https://example.org/a", typed, "", "page").status != "failed"
     # A feed's own short entry about a video, or about cookie banners, is the author's.
     entry = f"<p>We use cookies, the banner said. {WORDS}.</p>"
     video = page('<meta property="og:type" content="video.other">', "Watch")

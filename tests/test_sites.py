@@ -463,7 +463,7 @@ def test_podcast_video_and_document_pages_are_not_articles():
         ("https://www.politico.eu/podcast/brussels-playbook-podcast/x/", "https://www.politico.eu/article/x/"),
         ("https://aeon.co/videos/x", "https://aeon.co/essays/x"),
         ("https://www.govinfo.gov/app/details/CRPT-119srpt176", "https://www.govinfo.gov/content/pkg/x/html/x.htm"),
-        ("https://apnews.com/projects/elections-2026/x/", "https://apnews.com/article/x"),
+        ("https://apnews.com/projects/elections-2026/x/", "https://apnews.com/projects/a-feature/"),
     ):
         assert sites.not_article(url, sites.rules_for(url)), url
         assert not sites.not_article(other, sites.rules_for(other)), other

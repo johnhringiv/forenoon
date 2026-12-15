@@ -88,6 +88,13 @@ REFILL_MAX_WORDS = 400
 REFILL_BLOCKS = {"p", "ul", "ol", "dl", "table", "pre", "blockquote", "figure"}
 
 
+# What only a wall says. A short post may speak of cookies or of JavaScript; it is marked, not failed.
+WALL = re.compile(
+    r"(verify|confirm) (that )?you are (a )?human|checking your browser|complete the captcha"
+    r"|flagged as potentially automated|we use technologies like cookies",
+    re.IGNORECASE,
+)
+PLAYER = re.compile(r"<video\b|twitter:player", re.IGNORECASE)
 COOKIE_WALL = re.compile(
     r"(enable|turn on) (javascript|cookies)|we use cookies|accept (all )?cookies|verify you are"
     r" (a )?human|checking your browser|confirm (that )?you are (a )?human|complete the captcha"
@@ -841,14 +848,15 @@ def page_metadata(page_html: str) -> tuple[str, str, str, str]:
 
 
 def _media_page(page_html: str) -> bool:
-    """Whether the page's Open Graph type is a video or music: the page of a recording, with
-    the lines that introduce it. Each <meta> is read on its own, so that a page of unclosed
+    """Whether the page's Open Graph type is a video or music and it holds a player: the page of
+    a recording, with the lines that introduce it. Each <meta> is read on its own, so that a page of unclosed
     tags costs no more than its length."""
     for tag in META_TAG.finditer(page_html):
         end = page_html.find(">", tag.end(), tag.end() + META_MAX_CHARS)
         attributes = page_html[tag.end() : end] if end != -1 else ""
         if OG_TYPE.search(attributes):
-            return bool(MEDIA_CONTENT.search(attributes))
+            # A site may give every page the type (a blog's posts): the page holds a player too.
+            return bool(MEDIA_CONTENT.search(attributes)) and bool(PLAYER.search(page_html))
     return False
 
 
@@ -1037,7 +1045,7 @@ def extract(
     # or a video with the few lines that introduce it.
     # Only of the page's copy: a feed's entry is the author's own, whatever it speaks of.
     stub = words < SHORT_WORDS and method.startswith("page")
-    if stub and COOKIE_WALL.search(text):
+    if stub and WALL.search(text):
         reasons.append("a cookie or bot wall, not the article")
         return Extracted(None, "failed", reasons, words, method, title, author)
     if stub and page_html and _media_page(page_html):

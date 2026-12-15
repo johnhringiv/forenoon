@@ -396,7 +396,7 @@ All fetched content is treated as untrusted.
     on a newsletter's page (Playbook), whose box also holds the email's masthead, sponsor and
     advertisements. A podcast episode's page (`/podcast/`) is not an article.
   - Aeon (a video's page, `/videos/`), govinfo.gov (a document's details page) and the AP
-    (election results and other projects, `/projects/`): not articles.
+    (election results, `/projects/election…`): not articles.
   - LessWrong and the Alignment Forum (one forum software): the post's box
     (`div.PostsPage-postContent`), as readability takes a long post's appendix alone, or a
     short post's byline.
@@ -731,7 +731,7 @@ All fetched content is treated as untrusted.
 - **Verdict.** Each article is `clean`, `degraded` or `failed`, with reasons:
   - failed: fewer than 40 words, nothing extracted, a page a site rule names as no article, a
     cookie or bot wall in place of the page, or a video or audio page with only the lines that
-    introduce it (the page's Open Graph type is a video or music); both only of the page's
+    introduce it (the page's Open Graph type is a video or music and it holds a player); both only of the page's
     copy and under 150 words;
   - degraded: much shorter than the page (under 60%), under 150 words, a paywall marker, a
     cookie or bot-wall marker, or an ending that looks truncated.
