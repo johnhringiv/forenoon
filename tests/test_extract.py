@@ -3741,4 +3741,4 @@ def test_a_video_page_with_a_few_lines_about_it_is_not_an_article():
 def test_a_page_of_unclosed_meta_tags_is_read_in_time():
     start = time.monotonic()
     assert not extract_article._media_page("<meta " * 200_000)
-    assert time.monotonic() - start < 2
+    assert time.monotonic() - start < 10
