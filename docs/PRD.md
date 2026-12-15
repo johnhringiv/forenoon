@@ -503,11 +503,16 @@ All fetched content is treated as untrusted.
     mostly to the site's other pages, unless a sentence introduces it and its items say
     something of their own.
   - Section headings marked up as links to themselves (permalinks), with ids that spell
-    their text, or with scroll margins are kept, and so is a section whose id spells its
-    heading ("typing-and-tools"), and a real table (with header cells or a caption) in
-    scrolling boxes or under any heading. A heading an article ends on ("Related",
-    "Comments", "Back to top") is not freed; one starting "References", "Sources" or "See
-    also" introduces the list under it.
+    their text (all of it, some of it, or with a number after), with a class that says only
+    that they are headings ("subheader", beside the text's paragraphs), or with scroll
+    margins are kept, and so is a section whose id spells its heading ("typing-and-tools"),
+    and a real table (with header cells or a caption) in scrolling boxes or under any
+    heading. A heading whose id is made from its words keeps a link the author wrote into it
+    ("CVE-1: Heap overflow"). The permalink beside a heading's words goes with its label
+    ("Link to heading"). A heading an article ends on ("Related", "Comments", "Back to
+    top") or that opens as a site's box does ("Comments on this post") is not freed, nor a
+    label of a word or two that names furniture ("Sponsors", "Tweet this"); one starting
+    "References", "Sources", "See also" or "Related work" is the author's.
   - Short blocks are not dropped for being short: a code block in the boxes a highlighter
     nests it in, or beside a label ("stdout"); a line of the article in a box of its own
     where the page boxes each paragraph (a sibling box of the same class holds one too), with
