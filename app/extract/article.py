@@ -90,9 +90,24 @@ REFILL_BLOCKS = {"p", "ul", "ol", "dl", "table", "pre", "blockquote", "figure"}
 
 COOKIE_WALL = re.compile(
     r"(enable|turn on) (javascript|cookies)|we use cookies|accept (all )?cookies|verify you are"
-    r" (a )?human|checking your browser",
+    r" (a )?human|checking your browser|confirm (that )?you are (a )?human|complete the captcha"
+    r"|flagged as potentially automated|we use technologies like cookies",
     re.IGNORECASE,
 )
+# A page that says it is a video or a recording: Open Graph's type, or schema.org's in the page's
+# JSON-LD where no type there is an article's.
+MEDIA_OG = re.compile(
+    r"""<meta\b[^>]*\bproperty\s*=\s*["']og:type["'][^>]*\bcontent\s*=\s*["']\s*(?:video|music)\b"""
+    r"""|<meta\b[^>]*\bcontent\s*=\s*["']\s*(?:video|music)\b[^>]*\bproperty\s*=\s*["']og:type["']""",
+    re.IGNORECASE,
+)
+JSON_LD = re.compile(
+    r"""<script\b[^>]*\btype\s*=\s*["']application/ld\+json["'][^>]*>(.*?)</script>""", re.IGNORECASE | re.DOTALL
+)
+LD_TYPE = re.compile(r'"@type"\s*:\s*\[?\s*"([A-Za-z]+)"')
+MEDIA_TYPES = {"VideoObject", "AudioObject", "PodcastEpisode", "RadioEpisode", "TVEpisode", "Episode", "Clip"}
+WRITTEN_TYPES = ("Article", "Posting", "Report", "Review", "Blog", "Book", "Chapter")
+MEDIA_MAX_WORDS = 250  # under this, a page whose Open Graph type is a video holds the video's blurb
 XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 TRUNCATED_TAIL = re.compile(
     r"(\[(…|\.\.\.)\]|…|\.\.\.|read more|continue reading|read the (full|rest)[^.]{0,40})\W*$",
@@ -834,6 +849,19 @@ def page_metadata(page_html: str) -> tuple[str, str, str, str]:
     return meta.title or "", meta.author or "", meta.image or "", meta.description or ""
 
 
+def _media_page(page_html: str, words: int) -> bool:
+    """Whether the page says it is a video or a recording and not something written, and holds
+    only the lines that introduce it. Its Open Graph type says so outright; schema.org data that
+    names a video and no article says it of a broadcaster's short story with its video too
+    (PBS's "Watch live"), so there only under the length of a stub."""
+    if words < MEDIA_MAX_WORDS and MEDIA_OG.search(page_html):
+        return True
+    if words >= SHORT_WORDS:
+        return False
+    types = {kind for block in JSON_LD.findall(page_html) for kind in LD_TYPE.findall(block)}
+    return bool(types & MEDIA_TYPES) and not any(kind.endswith(WRITTEN_TYPES) for kind in types)
+
+
 def _add_standfirst(body: lxml.html.HtmlElement, page_html: str, description: str) -> None:
     """Restore a lead paragraph that sits in the page header, outside the article body.
 
@@ -1014,6 +1042,14 @@ def extract(
     text = " ".join(body.text_content().split())
     if words < MIN_WORDS:
         reasons.append(f"only {words} words")
+        return Extracted(None, "failed", reasons, words, method, title, author)
+    # A page that holds no article, though it has words enough: a wall in place of the page,
+    # or a video with the few lines that introduce it.
+    if words < SHORT_WORDS and COOKIE_WALL.search(text):
+        reasons.append("a cookie or bot wall, not the article")
+        return Extracted(None, "failed", reasons, words, method, title, author)
+    if page_html and _media_page(page_html, words):
+        reasons.append(f"a video or audio page ({words} words)")
         return Extracted(None, "failed", reasons, words, method, title, author)
     if words < 0.6 * reference:
         reasons.append(f"extracted {words} of ~{reference} words")

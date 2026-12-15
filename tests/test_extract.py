@@ -3696,3 +3696,39 @@ def test_a_drawn_map_keeps_only_its_widest_copys_labels():
     extract_structure._mark_widgets(root)
     assert [img.get("src") for img in root.iter("img")] == ["https://i.example/l.jpg"]
     assert root.xpath(f"//p[@{extract_module.MARK}]")[0].get(extract_module.MARK) == "drawn"
+
+
+WORDS = " ".join(f"word{i}" for i in range(60))
+
+
+def test_a_wall_in_place_of_the_page_is_not_an_article():
+    wall = "<html><body><h2>We apologize for the inconvenience</h2><p>Please confirm you are a human. " + WORDS
+    result = extract("https://example.org/a", wall + "</p></body></html>", "", "page")
+    assert result.status == "failed" and result.reasons == ["a cookie or bot wall, not the article"]
+    # A longer article that speaks of one is only marked.
+    long = (
+        "<html><body><article><p>We use cookies, the notice said. "
+        + " ".join([WORDS] * 4)
+        + "</p></article></body></html>"
+    )
+    result = extract("https://example.org/a", long, "", "page")
+    assert result.status == "degraded" and result.reasons == ["cookie or bot wall marker"]
+
+
+def test_a_video_page_with_a_few_lines_about_it_is_not_an_article():
+    def page(head: str, words: str) -> str:
+        return f"<html><head><title>T</title>{head}</head><body><article><p>{words}.</p></article></body></html>"
+
+    og = '<meta property="og:type" content="video.other">'
+    ld = '<script type="application/ld+json">{"@type": "VideoObject", "name": "T"}</script>'
+    both = '<script type="application/ld+json">[{"@type": "NewsArticle"}, {"@type": "VideoObject"}]</script>'
+    for head in (og, ld):
+        result = extract("https://example.org/a", page(head, WORDS), "", "page")
+        assert result.status == "failed" and result.reasons == ["a video or audio page (60 words)"], head
+        # With its transcript, or a full write-up, it is something to read.
+        assert extract("https://example.org/a", page(head, " ".join([WORDS] * 5)), "", "page").status == "clean"
+    # A short story with its video (180 words): only a page whose own type is a video goes.
+    assert extract("https://example.org/a", page(og, " ".join([WORDS] * 3)), "", "page").status == "failed"
+    assert extract("https://example.org/a", page(ld, " ".join([WORDS] * 3)), "", "page").status == "clean"
+    # An article with a video in it says it is an article.
+    assert extract("https://example.org/a", page(both, WORDS), "", "page").status != "failed"

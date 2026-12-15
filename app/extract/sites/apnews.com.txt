@@ -1,0 +1,2 @@
+# Election results and other interactive projects: tables drawn by script, and the credits.
+not_article: ^/projects/
