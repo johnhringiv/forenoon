@@ -3756,3 +3756,49 @@ def test_a_list_under_related_work_stays_with_its_heading():
     page = f"<html><body><article>{words}{section}<h2 id='end'>Closing words</h2>{words}</article></body></html>"
     out = extract("https://blog.example/a", page, "", "page").body
     assert "Related Work" in _headings(page) and "Library 4" in out.text_content()
+
+
+WORDS = " ".join(f"word{i}" for i in range(60))
+
+
+def test_a_wall_in_place_of_the_page_is_not_an_article():
+    wall = "<html><body><h2>We apologize for the inconvenience</h2><p>Please confirm you are a human. " + WORDS
+    result = extract("https://example.org/a", wall + "</p></body></html>", "", "page")
+    assert result.status == "failed" and result.reasons == ["a cookie or bot wall, not the article"]
+    # A short post that speaks of cookie banners is only marked, as a longer one is.
+    post = "<html><body><article><p>The banner said: accept all cookies. " + WORDS + "</p></article></body></html>"
+    assert extract("https://example.org/a", post, "", "page").status == "degraded"
+    long = (
+        "<html><body><article><p>We use cookies, the notice said. "
+        + " ".join([WORDS] * 4)
+        + "</p></article></body></html>"
+    )
+    result = extract("https://example.org/a", long, "", "page")
+    assert result.status == "degraded" and result.reasons == ["cookie or bot wall marker"]
+
+
+def test_a_video_page_with_a_few_lines_about_it_is_not_an_article():
+    def page(head: str, words: str) -> str:
+        return f"<html><head><title>T</title>{head}</head><body><video src='/v.mp4'></video><article><p>{words}.</p></article></body></html>"
+
+    for head in ('<meta property="og:type" content="video.other">', "<meta content='music.song' name='og:type'>"):
+        result = extract("https://example.org/a", page(head, WORDS), "", "page")
+        assert result.status == "failed" and result.reasons[0].startswith("a video or audio page"), head
+        # A short story with its video (180 words), or a transcript, is something to read.
+        assert extract("https://example.org/a", page(head, " ".join([WORDS] * 3)), "", "page").status == "clean"
+    # An article with a video in it says it is an article.
+    article = '<meta property="og:type" content="article"><meta property="og:video:type" content="video/mp4">'
+    assert extract("https://example.org/a", page(article, WORDS), "", "page").status != "failed"
+    # A site that gives every page the type: a short post with no player on its page stays.
+    typed = page('<meta property="og:type" content="video.other">', WORDS).replace("<video src='/v.mp4'></video>", "")
+    assert extract("https://example.org/a", typed, "", "page").status != "failed"
+    # A feed's own short entry about a video, or about cookie banners, is the author's.
+    entry = f"<p>We use cookies, the banner said. {WORDS}.</p>"
+    video = page('<meta property="og:type" content="video.other">', "Watch")
+    assert extract("https://example.org/a", video, entry, "auto").status != "failed"
+
+
+def test_a_page_of_unclosed_meta_tags_is_read_in_time():
+    start = time.monotonic()
+    assert not extract_article._media_page("<meta " * 200_000)
+    assert time.monotonic() - start < 10
