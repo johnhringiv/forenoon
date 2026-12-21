@@ -654,11 +654,16 @@ def _heading_over(ul: lxml.html.HtmlElement) -> lxml.html.HtmlElement | None:
     return None
 
 
+RELATED_WORK = re.compile(r"\W*related (work|research|literature)\b")
+
+
 def _furniture_lead(lead: lxml.html.HtmlElement) -> bool:
     """Whether the paragraph before a list introduces the site's lists, not the author's: a
     short label naming related posts, tags, sharing or a table of contents, or a newsletter or
     paywall's wording at any length."""
     text = " ".join(lead.text_content().split())
+    if RELATED_WORK.match(_norm(text)):
+        return False  # a paper's section, the author's
     label = _words(text) <= LEAD_FURNITURE_WORDS and LEAD_FURNITURE.search(text)
     return bool(
         label

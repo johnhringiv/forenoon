@@ -41,6 +41,7 @@ from .base import (
     _words,
 )
 from .cleanup import (
+    RELATED_WORK,
     _boxed,
     _drop_account_boxes,
     _drop_furniture,
@@ -477,6 +478,57 @@ def _names_word(pattern: re.Pattern, part: str) -> bool:
     return found is not None and len(part) - found.end() <= 3
 
 
+PERMALINK_LABEL_WORDS = 4
+HEADING_LABEL_WORDS = 2
+# How a site's own box is headed, at any length ("Comments on this post", "Share this article").
+FURNITURE_OPENING = re.compile(r"\W*(\d+ )?(comments?|responses|replies|share|tweet|sponsored|advertisement)\b")
+# A class that says only that the element is a heading ("subheader", "gb-header", "header-anchor").
+HEADING_CLASS = re.compile(r"\S*(header|heading)\S*", re.IGNORECASE)
+# A class for the header of the page or the post, where its title is: not a section's heading.
+PAGE_HEADER_CLASS = re.compile(r"post|entry|page|site|article|title|main|top|blog|story", re.IGNORECASE)
+HEADING_TEXT_WORDS = 8  # of a paragraph beside a heading, for the heading to be in running text
+
+
+def _text_before(heading: lxml.html.HtmlElement, inner: lxml.html.HtmlElement) -> str:
+    """The heading's text that comes before an element in it."""
+    parts = [heading.text or ""]
+    for el in heading.iterdescendants():
+        if el is inner:
+            break
+        if isinstance(el.tag, str):
+            parts.append(el.text or "")
+        if not any(inside is inner for inside in el.iterdescendants()):
+            parts.append(el.tail or "")  # of what closed before it, not of a box around it
+    return "".join(parts)
+
+
+def _holds_text(box: lxml.html.HtmlElement, known: dict[lxml.html.HtmlElement, bool]) -> bool:
+    """Whether a box holds a paragraph of text of its own; looked at once for all its headings."""
+    if box not in known:
+        known[box] = any(
+            isinstance(child.tag, str) and child.tag == "p" and _words(child.text_content()) >= HEADING_TEXT_WORDS
+            for child in box
+        )
+    return known[box]
+
+
+def _heading_by_class_only(heading: lxml.html.HtmlElement, known: dict[lxml.html.HtmlElement, bool]) -> bool:
+    """Whether a heading in running text is furniture to readability only for a class that
+    names a heading: "header" is among the words it removes a box for."""
+    names = heading.get("class") or ""
+    negative, unlikely = READABILITY_PATTERNS["negativeRe"], READABILITY_PATTERNS["unlikelyCandidatesRe"]
+    rest = HEADING_CLASS.sub(" ", names)
+    if heading.tag == "h1" or not unlikely.search(names) or unlikely.search(rest) or negative.search(rest):
+        return False
+    if any(PAGE_HEADER_CLASS.search(name) for name in names.split() if HEADING_CLASS.fullmatch(name)):
+        return False
+    # Nor a site's label over its own box ("Read next", "Subscribe to the newsletter").
+    text = _norm(heading.text_content())
+    if TRAILING_FURNITURE.match(text) or FURNITURE_OPENING.match(text) or _furniture_lead(heading):
+        return False
+    return _holds_text(heading.getparent(), known)
+
+
 TABLE_WRAPPER_DEPTH = 3
 SECTION_ID_MIN = 6  # letters of a section's id that must be its heading's: "faq" says nothing
 TAILWIND_SCROLL = re.compile(r"(?:[\w-]+:)*scroll-[mp][trblxyse]?-\S+")  # "scroll-mt-24": a margin
@@ -489,12 +541,20 @@ def _free_section_headings(root: lxml.html.HtmlElement, base_url: str) -> None:
       "<h2><a href='#setup'>Setup</a></h2>"), is all link to readability, which drops a heading
       more than a third links: the link's tag goes and its text stays, when the link holds
       most of the heading and no picture.
-    - An id that only spells the heading's text ("part-2-metascience", "a-final-remark"), on
-      the heading or on a section it opens ("typing-and-tools", "meta-models"), is judged by
-      that text, not by a word in it that readability takes for furniture ("meta", "remark",
-      "tool", "sponsor"): it goes, unless it names furniture to us too or the heading is one
-      an article ends on ("Related", "Comments") or opens with the furniture word ("Tweet
-      this"). A heading starting "References" or "Sources" is the author's whatever follows.
+      A link in a heading that has no address, only a name to link to, goes the same way; and
+      the permalink after a heading's words goes with its label ("Link to heading", "Deep
+      link"), which is a third of a short heading and would end every heading in the book
+      (before the words it is the section's number, and only its link goes).
+    - An id that only spells the heading's text ("part-2-metascience", "a-final-remark"), or
+      some of it or with a number after ("intermediates", "closing-remarks-26"), on the heading
+      or on a section it opens ("typing-and-tools", "meta-models"), is judged by that text, not
+      by a word in it that readability takes for furniture ("meta", "remark", "tool",
+      "sponsor", the "media" in "immediate"): it goes, unless the heading is one an article
+      ends on ("Related", "Comments") or opens as a site's box does ("Comments on this post").
+      The words are read as the id spells them ("评论 / Comments" is "Comments").
+      A label of a word or two is held to more: not when its id names furniture to us too, or
+      it opens with the furniture word ("Tweet this", "Sponsors"). A heading starting
+      "References", "Sources" or "Related work" is the author's whatever follows.
     - A Tailwind scroll margin ("scroll-mt-24") is not a scrolling widget: it goes.
     - The boxes a real table scrolls in ("table-scroll", "scroll > table-wrap"), each holding
       the table alone, lose the names readability holds against them."""
@@ -523,22 +583,47 @@ def _free_section_headings(root: lxml.html.HtmlElement, base_url: str) -> None:
                 resolved = _join(page, href) if "#" in href else ""
                 href = resolved[len(page) :] if resolved.startswith(page + "#") else ""
             inner = len(" ".join(a.text_content().split()))
-            if href.startswith("#") and unquote(href[1:]) in own and not a.xpath(MEDIA_XPATH) and inner * 2 > len(text):
-                a.drop_tag()
+            if a.xpath(MEDIA_XPATH):
+                continue
+            if not (a.get("href") or "").strip() and (a.get("name") or a.get("id")):
+                a.drop_tag()  # a place to link to ("<h2><a name='advice'>Advice</a></h2>"), no link
+            elif href.startswith("#") and unquote(href[1:]) in own:
+                if inner * 2 > len(text):
+                    a.drop_tag()
+                elif unquote(href[1:]) != heading.get("id") or _words(a.text_content()) > PERMALINK_LABEL_WORDS:
+                    continue  # to the box the heading opens (a comment's date), or words of the heading
+                elif any(c.isalnum() for c in _text_before(heading, a)) and (
+                    not any(c.isalnum() for c in a.text_content()) or a.get("class") or a.get("aria-label")
+                ):
+                    a.drop_tree()  # the permalink after the words, whatever it says ("Link to heading", "Deep link")
+                elif any(c.isalnum() for c in a.text_content()):
+                    a.drop_tag()  # before them: the section's number ("<a href='#setup'>1</a> Setup")
+        text = " ".join(heading.text_content().split())
         # The ids that spell the heading, on it or on the sections it opens: PEP 810's
         # <section id="typing-and-tools">, fortran-lang's "sponsors", goodfire's "meta-models".
         title = _slug(text)
+        # A label of a word or two is judged by its words ("Tweet this", "Sponsors", "Contact
+        # us"); a longer heading says more than the one word ("Media and Windows", "Social
+        # media minimalism", "Contact and future updates"), unless it opens as the site's do.
+        # By the words the id is made of: "评论 / Comments" is "Comments" there.
+        plain = re.findall(r"[a-z0-9']+", _norm(text))
+        label = len(plain) <= HEADING_LABEL_WORDS
+        authors = REFERENCES_HEADING.match(_norm(text)) or RELATED_WORK.match(_norm(text))
         article_heading = (
             bool(title)
             and not TRAILING_FURNITURE.match(_norm(text))
-            and not any(p.fullmatch(text.split()[0]) for p in (negative, unlikely))
-            and (not _furniture_lead(heading) or REFERENCES_HEADING.match(_norm(text)))
+            and not TRAILING_FURNITURE.match(" ".join(plain))
+            and not (label and not authors and any(p.fullmatch(text.split()[0]) for p in (negative, unlikely)))
+            and not FURNITURE_OPENING.match(" ".join(plain))
+            and (not _furniture_lead(heading) or authors)
         )
         for el in opened if article_heading else ():
             anchor = el.get("id") or ""
             key = _slug(anchor)
-            spells = key == title if el is heading else len(key) >= SECTION_ID_MIN and (key in title or title in key)
-            ours = FURNITURE_CLASS.search(anchor) and not REFERENCES_HEADING.match(_norm(text))
+            # The heading's words, or some of them, or with a number after ("intermediates" on
+            # "Which intermediates were compromised?", "closing-remarks-26").
+            spells = key == title or (min(len(key), len(title)) >= SECTION_ID_MIN and (key in title or title in key))
+            ours = (label or key != title or el is not heading) and FURNITURE_CLASS.search(anchor) and not authors
             if spells and (negative.search(anchor) or unlikely.search(anchor)) and not ours:
                 el.attrib.pop("id", None)
         names = (heading.get("class") or "").split()
@@ -1054,10 +1139,13 @@ def _structure(
     # section titles. That class goes, unless the class of the box the heading is in names
     # something that is furniture to us too ("newsletter", "subscription-widget"). Other
     # such classes stay: they are a site's header or footer as often as not.
+    with_text: dict[lxml.html.HtmlElement, bool] = {}
     for heading in root.iter(*HEADINGS):
         parent = heading.getparent()
         names = _names(heading) + " " + (_names(parent) if parent is not None else "")
-        if _classes(heading) & SECTION_HEADING_CLASSES and not FURNITURE_CLASS.search(names):
+        if FURNITURE_CLASS.search(names) or parent is None:
+            continue
+        if _classes(heading) & SECTION_HEADING_CLASSES or _heading_by_class_only(heading, with_text):
             heading.attrib.pop("class", None)
     _free_section_headings(root, base_url)
     _join_lone_headings(root)
