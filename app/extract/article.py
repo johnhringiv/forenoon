@@ -88,11 +88,24 @@ REFILL_MAX_WORDS = 400
 REFILL_BLOCKS = {"p", "ul", "ol", "dl", "table", "pre", "blockquote", "figure"}
 
 
-COOKIE_WALL = re.compile(
-    r"(enable|turn on) (javascript|cookies)|we use cookies|accept (all )?cookies|verify you are"
-    r" (a )?human|checking your browser",
+# What only a wall says. A short post may speak of cookies or of JavaScript; it is marked, not failed.
+WALL = re.compile(
+    r"(verify|confirm) (that )?you are (a )?human|checking your browser|complete the captcha"
+    r"|flagged as potentially automated|we use technologies like cookies",
     re.IGNORECASE,
 )
+PLAYER = re.compile(r"<video\b|twitter:player", re.IGNORECASE)
+COOKIE_WALL = re.compile(
+    r"(enable|turn on) (javascript|cookies)|we use cookies|accept (all )?cookies|verify you are"
+    r" (a )?human|checking your browser|confirm (that )?you are (a )?human|complete the captcha"
+    r"|flagged as potentially automated|we use technologies like cookies",
+    re.IGNORECASE,
+)
+# A page whose Open Graph type says it is a video or a recording.
+META_TAG = re.compile(r"<meta\b", re.IGNORECASE)
+OG_TYPE = re.compile(r"""\b(?:property|name)\s*=\s*["']?og:type\b""", re.IGNORECASE)
+MEDIA_CONTENT = re.compile(r"""\bcontent\s*=\s*["']?\s*(?:video|music)\b""", re.IGNORECASE)
+META_MAX_CHARS = 2000  # of one <meta> tag: longer is no tag
 XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 TRUNCATED_TAIL = re.compile(
     r"(\[(…|\.\.\.)\]|…|\.\.\.|read more|continue reading|read the (full|rest)[^.]{0,40})\W*$",
@@ -834,6 +847,19 @@ def page_metadata(page_html: str) -> tuple[str, str, str, str]:
     return meta.title or "", meta.author or "", meta.image or "", meta.description or ""
 
 
+def _media_page(page_html: str) -> bool:
+    """Whether the page's Open Graph type is a video or music and it holds a player: the page of
+    a recording, with the lines that introduce it. Each <meta> is read on its own, so that a page of unclosed
+    tags costs no more than its length."""
+    for tag in META_TAG.finditer(page_html):
+        end = page_html.find(">", tag.end(), tag.end() + META_MAX_CHARS)
+        attributes = page_html[tag.end() : end] if end != -1 else ""
+        if OG_TYPE.search(attributes):
+            # A site may give every page the type (a blog's posts): the page holds a player too.
+            return bool(MEDIA_CONTENT.search(attributes)) and bool(PLAYER.search(page_html))
+    return False
+
+
 def _add_standfirst(body: lxml.html.HtmlElement, page_html: str, description: str) -> None:
     """Restore a lead paragraph that sits in the page header, outside the article body.
 
@@ -1014,6 +1040,16 @@ def extract(
     text = " ".join(body.text_content().split())
     if words < MIN_WORDS:
         reasons.append(f"only {words} words")
+        return Extracted(None, "failed", reasons, words, method, title, author)
+    # A page that holds no article, though it has words enough: a wall in place of the page,
+    # or a video with the few lines that introduce it.
+    # Only of the page's copy: a feed's entry is the author's own, whatever it speaks of.
+    stub = words < SHORT_WORDS and method.startswith("page")
+    if stub and WALL.search(text):
+        reasons.append("a cookie or bot wall, not the article")
+        return Extracted(None, "failed", reasons, words, method, title, author)
+    if stub and page_html and _media_page(page_html):
+        reasons.append(f"a video or audio page ({words} words)")
         return Extracted(None, "failed", reasons, words, method, title, author)
     if words < 0.6 * reference:
         reasons.append(f"extracted {words} of ~{reference} words")

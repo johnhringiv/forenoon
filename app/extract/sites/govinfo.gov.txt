@@ -1,0 +1,2 @@
+# A document's details page: its citation in several styles and links to the PDF, no text of it.
+not_article: ^/app/details/
